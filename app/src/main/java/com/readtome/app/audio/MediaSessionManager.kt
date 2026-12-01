@@ -58,10 +58,10 @@ class MediaSessionManager(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Reprodução de Voz ReadToMe",
+                "ReadToMe Playback",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Controles de reprodução de voz e leitura de tela"
+                description = "Voice playback and screen reading controls"
                 setShowBadge(false)
             }
             notificationManager.createNotificationChannel(channel)
@@ -128,7 +128,7 @@ class MediaSessionManager(
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("ReadToMe Lendo")
+            .setContentTitle("ReadToMe Reading")
             .setContentText(content)
             .setContentIntent(contentPendingIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

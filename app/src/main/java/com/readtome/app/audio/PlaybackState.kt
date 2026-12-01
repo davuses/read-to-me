@@ -5,7 +5,7 @@ package com.readtome.app.audio
  */
 sealed interface PlaybackState {
     data object Idle : PlaybackState
-    data class Buffering(val message: String = "Preparando áudio...") : PlaybackState
+    data class Buffering(val message: String = "Preparing audio…") : PlaybackState
     data class Playing(
         val currentSentence: String,
         val currentIndex: Int,

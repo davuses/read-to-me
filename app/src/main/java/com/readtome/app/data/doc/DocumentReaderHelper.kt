@@ -84,7 +84,7 @@ object DocumentReaderHelper {
             } ?: ""
 
             if (content.isBlank()) {
-                Result.failure(IllegalStateException("O arquivo de texto selecionado está vazio."))
+                Result.failure(IllegalStateException("The selected text file is empty."))
             } else {
                 Result.success(ExtractedDocument(fileName = fileName, text = content.trim(), pageCount = 1))
             }
@@ -102,7 +102,7 @@ object DocumentReaderHelper {
     ): Result<ExtractedDocument> {
         val pfd = try {
             context.contentResolver.openFileDescriptor(uri, "r")
-                ?: return Result.failure(IllegalStateException("Não foi possível abrir o arquivo PDF."))
+                ?: return Result.failure(IllegalStateException("Could not open the PDF."))
         } catch (e: Exception) {
             return Result.failure(e)
         }
@@ -156,7 +156,7 @@ object DocumentReaderHelper {
 
             val extracted = stringBuilder.toString().trim()
             if (extracted.isBlank()) {
-                Result.failure(IllegalStateException("Nenhum texto legível foi encontrado nas páginas do PDF."))
+                Result.failure(IllegalStateException("No readable text was found in the PDF."))
             } else {
                 Result.success(
                     ExtractedDocument(

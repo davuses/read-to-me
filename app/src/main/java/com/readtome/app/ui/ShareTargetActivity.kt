@@ -124,7 +124,7 @@ class ShareTargetActivity : ComponentActivity() {
                     result.onSuccess { doc ->
                         sharedTextState.value = doc.text
                     }.onFailure { err ->
-                        Toast.makeText(this@ShareTargetActivity, "Falha ao ler arquivo: ${err.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@ShareTargetActivity, "Could not read the file: ${err.message}", Toast.LENGTH_LONG).show()
                         finish()
                     }
                 }
@@ -153,14 +153,14 @@ fun ShareReaderDialog(
                 article = extracted
                 isLoading = false
             }.onFailure { err ->
-                errorMessage = "Falha ao extrair artigo da página: ${err.localizedMessage}"
+                errorMessage = "Could not extract the article: ${err.localizedMessage}"
                 isLoading = false
             }
         } else {
             // É um texto direto compartilhado (não um link)
             article = ExtractedArticle(
                 url = "",
-                title = "Texto Compartilhado",
+                title = "Shared Text",
                 cleanContent = rawSharedText,
                 excerpt = null
             )
@@ -199,7 +199,7 @@ fun ShareReaderDialog(
                         color = Color(0xFF2563EB)
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Fechar")
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
                     }
                 }
 
@@ -215,7 +215,7 @@ fun ShareReaderDialog(
                         CircularProgressIndicator(color = Color(0xFF2563EB))
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Extraindo artigo com Readability...",
+                            text = "Extracting article with Readability…",
                             color = Color(0xFF64748B),
                             fontSize = 14.sp
                         )
@@ -262,7 +262,7 @@ fun ShareReaderDialog(
                     ) {
                         Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Ouvir Artigo Completo", fontWeight = FontWeight.SemiBold)
+                        Text("Listen to Full Article", fontWeight = FontWeight.SemiBold)
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -276,7 +276,7 @@ fun ShareReaderDialog(
                             if (apiKey.isBlank()) {
                                 Toast.makeText(
                                     app,
-                                    "Configure sua chave Gemini nas configurações do app para usar o resumo.",
+                                    "Add your Gemini key in app settings to use summaries.",
                                     Toast.LENGTH_LONG
                                 ).show()
                                 return@OutlinedButton
@@ -295,7 +295,7 @@ fun ShareReaderDialog(
                                 }.onFailure { e ->
                                     Toast.makeText(
                                         app,
-                                        "Erro no resumo Gemini: ${e.localizedMessage}",
+                                        "Gemini summary error: ${e.localizedMessage}",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -314,11 +314,11 @@ fun ShareReaderDialog(
                                 color = Color(0xFF2563EB)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Gerando resumo com Gemini...")
+                            Text("Generating summary with Gemini…")
                         } else {
                             Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null, tint = Color(0xFF2563EB))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Resumo em Locução (Gemini)", color = Color(0xFF2563EB), fontWeight = FontWeight.SemiBold)
+                            Text("Spoken Summary (Gemini)", color = Color(0xFF2563EB), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

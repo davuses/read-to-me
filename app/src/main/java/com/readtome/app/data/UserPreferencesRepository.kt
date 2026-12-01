@@ -93,7 +93,7 @@ class UserPreferencesRepository(context: Context) {
         set(value) = prefs.edit().putFloat(KEY_PLAYBACK_SPEED, value).apply()
 
     var speechLanguage: String
-        get() = prefs.getString(KEY_SPEECH_LANGUAGE, "pt-BR") ?: "pt-BR"
+        get() = prefs.getString(KEY_SPEECH_LANGUAGE, "en-US") ?: "en-US"
         set(value) = prefs.edit().putString(KEY_SPEECH_LANGUAGE, value).apply()
 
     var nativeVoiceMale: Boolean

@@ -236,7 +236,7 @@ class ReadToMeAccessibilityService : AccessibilityService() {
                 captureScreenshotAndOcr(selectedRect)
             } else {
                 Log.e(TAG, "Fallback de screenshot requer Android 11+ (API 30).")
-                Toast.makeText(this, "Nenhum texto acessível encontrado.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "No accessible text found.", Toast.LENGTH_SHORT).show()
                 closeSelectionOverlay()
                 isProcessingSelection = false
             }
@@ -329,7 +329,7 @@ class ReadToMeAccessibilityService : AccessibilityService() {
 
                     override fun onFailure(errorCode: Int) {
                         Log.e(TAG, "takeScreenshot falhou com código: $errorCode")
-                        Toast.makeText(this@ReadToMeAccessibilityService, "Não foi possível capturar a tela.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@ReadToMeAccessibilityService, "Could not capture the screen.", Toast.LENGTH_SHORT).show()
                         closeSelectionOverlay()
                         isProcessingSelection = false
                     }
@@ -361,13 +361,13 @@ class ReadToMeAccessibilityService : AccessibilityService() {
                     dispatchTextToPipeline(detectedText)
                 } else {
                     Log.w(TAG, "OCR não detectou nenhum texto na área recortada.")
-                    Toast.makeText(this, "Nenhum texto identificado nesta área.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "No text found in this area.", Toast.LENGTH_SHORT).show()
                     isProcessingSelection = false
                 }
             }
             .addOnFailureListener { e ->
                 Log.e(TAG, "Falha no reconhecimento de texto do ML Kit", e)
-                Toast.makeText(this, "Erro no reconhecimento de texto.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Text recognition failed.", Toast.LENGTH_SHORT).show()
                 isProcessingSelection = false
             }
     }
@@ -381,7 +381,7 @@ class ReadToMeAccessibilityService : AccessibilityService() {
 
         serviceScope.launch {
             try {
-                Toast.makeText(this@ReadToMeAccessibilityService, "Lendo texto da tela...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@ReadToMeAccessibilityService, "Reading screen text…", Toast.LENGTH_SHORT).show()
                 val textToRead = if (prefs.isAiCleaningEnabled && prefs.geminiApiKey.isNotBlank()) {
                     val cleanResult = GeminiTextProcessor.cleanOcrText(rawText, prefs.geminiApiKey)
                     cleanResult.getOrDefault(rawText)

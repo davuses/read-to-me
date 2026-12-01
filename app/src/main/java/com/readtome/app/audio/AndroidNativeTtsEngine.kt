@@ -75,13 +75,13 @@ class AndroidNativeTtsEngine(
             Log.i(TAG, "TextToSpeech inicializado com sucesso.")
         } else {
             Log.e(TAG, "Falha ao inicializar o motor nativo TextToSpeech.")
-            _playbackState.value = PlaybackState.Error("Falha ao inicializar o sintetizador de voz do Android.")
+            _playbackState.value = PlaybackState.Error("Could not start Android text-to-speech.")
         }
     }
 
     fun applyLanguageAndVoice(localeTag: String? = null, preferMale: Boolean? = null) {
         val ttsInstance = tts ?: return
-        val targetTag = localeTag ?: preferences?.speechLanguage ?: "pt-BR"
+        val targetTag = localeTag ?: preferences?.speechLanguage ?: "en-US"
         val isMale = preferMale ?: preferences?.nativeVoiceMale ?: true
 
         val targetLocale = Locale.forLanguageTag(targetTag)
@@ -193,7 +193,7 @@ class AndroidNativeTtsEngine(
                         return@launch
                     }
                     Log.w(TAG, "Erro na síntese da frase: $utteranceId")
-                    _playbackState.value = PlaybackState.Error("Erro durante a síntese de voz nativa.")
+                    _playbackState.value = PlaybackState.Error("Android speech synthesis failed.")
                     audioFocusController.abandonFocus()
                 }
             }
@@ -216,7 +216,7 @@ class AndroidNativeTtsEngine(
             return
         }
 
-        _playbackState.value = PlaybackState.Buffering("Iniciando leitura...")
+        _playbackState.value = PlaybackState.Buffering("Starting narration…")
 
         if (isInitialized) {
             tts?.setSpeechRate(currentSpeed)
@@ -232,7 +232,7 @@ class AndroidNativeTtsEngine(
                     tts?.setSpeechRate(currentSpeed)
                     speakCurrentSentence()
                 } else {
-                    _playbackState.value = PlaybackState.Error("Tempo limite para inicializar voz esgotado.")
+                    _playbackState.value = PlaybackState.Error("Starting the Android voice timed out.")
                 }
             }
         }

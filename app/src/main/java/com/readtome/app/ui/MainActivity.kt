@@ -275,11 +275,11 @@ fun Modifier.dashedBorder(
     )
 }
 
-enum class StudioTab(val labelPt: String, val labelEn: String, val icon: ImageVector) {
-    LEITURA("Leitura", "Reading", Icons.Default.MenuBook),
-    BIBLIOTECA("Biblioteca", "Library", Icons.AutoMirrored.Filled.LibraryBooks),
-    VOZ_AUDIO("Voz e Áudio", "Voice & Audio", Icons.Default.Tune),
-    AJUSTES("Ajustes", "Settings", Icons.Default.Settings)
+enum class StudioTab(val label: String, val icon: ImageVector) {
+    LEITURA("Reading", Icons.Default.MenuBook),
+    BIBLIOTECA("Library", Icons.AutoMirrored.Filled.LibraryBooks),
+    VOZ_AUDIO("Voice & Audio", Icons.Default.Tune),
+    AJUSTES("Settings", Icons.Default.Settings)
 }
 
 class MainActivity : ComponentActivity() {
@@ -358,7 +358,7 @@ fun ReadToMeStudioScreen() {
 
     // Estado da Leitura
     var directInputText by remember { mutableStateOf("") }
-    var activeDocumentTitle by remember { mutableStateOf("Texto Direto") }
+    var activeDocumentTitle by remember { mutableStateOf("Direct Text") }
     var isProcessing by remember { mutableStateOf(false) }
     var processingStatus by remember { mutableStateOf<String?>(null) }
     var highlightInReading by remember { mutableStateOf(true) }
@@ -375,7 +375,7 @@ fun ReadToMeStudioScreen() {
     // Preferências de Idioma e Voz Nativa Masculina
     var speechLanguage by remember { mutableStateOf(prefs.speechLanguage) }
     var nativeVoiceMale by remember { mutableStateOf(prefs.nativeVoiceMale) }
-    val isEn = speechLanguage == "en-US"
+
 
     // Preferências do Gemini AI
     var geminiApiKey by remember { mutableStateOf(prefs.geminiApiKey) }
@@ -396,20 +396,20 @@ fun ReadToMeStudioScreen() {
         if (uri != null) {
             scope.launch {
                 isProcessing = true
-                processingStatus = if (isEn) "Extracting text from document..." else "Extraindo texto do documento..."
+                processingStatus = "Extracting text from document..."
                 try {
                     val result = DocumentReaderHelper.extractText(context, uri) { current, total ->
-                        processingStatus = if (isEn) "Reading PDF with OCR: Page $current of $total..." else "Lendo PDF com OCR: Página $current de $total..."
+                        processingStatus = "Reading PDF with OCR: Page $current of $total..."
                     }
                     result.onSuccess { doc ->
                         directInputText = doc.text
                         activeDocumentTitle = doc.fileName
-                        processingStatus = if (isEn) "Document '${doc.fileName}' loaded! (${doc.pageCount} p.)" else "Documento '${doc.fileName}' carregado! (${doc.pageCount} pág.)"
-                        Toast.makeText(context, if (isEn) "Document loaded successfully!" else "Documento carregado com sucesso!", Toast.LENGTH_SHORT).show()
+                        processingStatus = "Document '${doc.fileName}' loaded! (${doc.pageCount} p.)"
+                        Toast.makeText(context, "Document loaded successfully!", Toast.LENGTH_SHORT).show()
                         app.ttsEngine.speak(doc.text, currentSpeed)
                     }.onFailure { err ->
                         processingStatus = null
-                        Toast.makeText(context, (if (isEn) "Error loading document: " else "Erro ao carregar documento: ") + err.message, Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Error loading document: ${err.message}", Toast.LENGTH_LONG).show()
                     }
                 } finally {
                     isProcessing = false
@@ -422,20 +422,20 @@ fun ReadToMeStudioScreen() {
     fun processAndReadWebLink(targetText: String) {
         val detectedUrl = WebArticleExtractor.findUrlInText(targetText)
         if (detectedUrl == null) {
-            Toast.makeText(context, if (isEn) "No HTTP/HTTPS link found in text." else "Nenhum link HTTP/HTTPS encontrado no texto.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "No HTTP/HTTPS link found in text.", Toast.LENGTH_SHORT).show()
             return
         }
 
         scope.launch {
             isProcessing = true
-            processingStatus = if (isEn) "Downloading and cleaning webpage content..." else "Baixando e limpando conteúdo do site..."
+            processingStatus = "Downloading and cleaning webpage content..."
             try {
                 val extractResult = WebArticleExtractor.extractArticle(detectedUrl)
                 extractResult.onSuccess { article ->
                     var finalSpeechText = article.cleanContent
 
                     if (geminiApiKey.isNotBlank() && isAiCleaningEnabled) {
-                        processingStatus = if (isEn) "Gemini AI generating editorial script..." else "Gemini AI gerando entendimento editorial..."
+                        processingStatus = "Gemini AI generating editorial script..."
                         val geminiResult = GeminiTextProcessor.summarizeForSpokenAudio(
                             articleText = "${article.title}\n\n${article.cleanContent}",
                             apiKey = geminiApiKey
@@ -446,11 +446,11 @@ fun ReadToMeStudioScreen() {
                     }
 
                     directInputText = "${article.title}\n\n$finalSpeechText"
-                    activeDocumentTitle = article.title.take(30).ifBlank { "Notícia Web" }
-                    processingStatus = if (isEn) "Article ready! Starting narration..." else "Notícia pronta! Iniciando narração..."
+                    activeDocumentTitle = article.title.take(30).ifBlank { "Web Article" }
+                    processingStatus = "Article ready! Starting narration..."
                     app.ttsEngine.speak(directInputText, currentSpeed)
                 }.onFailure { err ->
-                    Toast.makeText(context, (if (isEn) "Failed to extract webpage: " else "Falha ao extrair página: ") + err.message, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Failed to extract webpage: ${err.message}", Toast.LENGTH_LONG).show()
                 }
             } finally {
                 isProcessing = false
@@ -533,9 +533,9 @@ fun ReadToMeStudioScreen() {
                                 isFloatingBubbleEnabled = true
                                 if (isAccessibilityServiceEnabled(context)) {
                                     ReadToMeAccessibilityService.instance?.updateBubbleVisibility()
-                                    Toast.makeText(context, if (isEn) "Floating screen assistant activated!" else "Assistente flutuante de tela ativado!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Floating screen assistant activated!", Toast.LENGTH_SHORT).show()
                                 } else {
-                                    Toast.makeText(context, if (isEn) "Enable ReadToMe in Accessibility Settings" else "Ative o ReadToMe em Aplicativos Instalados nas configurações de Acessibilidade.", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "Enable ReadToMe in Accessibility Settings", Toast.LENGTH_LONG).show()
                                     try { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) {}
                                 }
                             }
@@ -554,7 +554,7 @@ fun ReadToMeStudioScreen() {
                     ) {
                         Icon(
                             imageVector = Icons.Default.Settings,
-                            contentDescription = "Ajustes",
+                            contentDescription = "Settings",
                             tint = if (currentTab == StudioTab.AJUSTES) OrangePrimary else SilverBright,
                             modifier = Modifier.size(19.dp)
                         )
@@ -610,7 +610,7 @@ fun ReadToMeStudioScreen() {
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = if (isEn) tab.labelEn else tab.labelPt,
+                                text = tab.label,
                                 fontSize = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSelected) Color.White else Color(0xFF8E93A6),
@@ -632,7 +632,7 @@ fun ReadToMeStudioScreen() {
             Crossfade(targetState = currentTab, label = "tab_fade") { tab ->
                 when (tab) {
                     StudioTab.LEITURA -> LeituraTabContent(
-                        isEn = isEn,
+
                         directInputText = directInputText,
                         onTextChanged = { directInputText = it },
                         activeDocumentTitle = activeDocumentTitle,
@@ -668,7 +668,7 @@ fun ReadToMeStudioScreen() {
                         onClearClick = {
                             directInputText = ""
                             processingStatus = null
-                            activeDocumentTitle = "Texto Direto"
+                            activeDocumentTitle = "Direct Text"
                         },
                         onReadWebLinkClick = {
                             processAndReadWebLink(directInputText)
@@ -682,11 +682,7 @@ fun ReadToMeStudioScreen() {
                                     processAndReadWebLink(directInputText)
                                 } else {
                                     val text = directInputText.ifBlank {
-                                        if (isEn) {
-                                            "ReadToMe is ready to narrate any text or screen content with high natural audio."
-                                        } else {
-                                            "ReadToMe pronto para narrar qualquer conteúdo da sua tela com naturalidade imediata."
-                                        }
+                                        "ReadToMe is ready to narrate any text or screen content with high natural audio."
                                     }
                                     app.ttsEngine.speak(text, currentSpeed)
                                 }
@@ -696,7 +692,7 @@ fun ReadToMeStudioScreen() {
                     )
 
                     StudioTab.BIBLIOTECA -> BibliotecaTabContent(
-                        isEn = isEn,
+
                         activeDocumentTitle = activeDocumentTitle,
                         directInputText = directInputText,
                         isPlaying = isPlaying,
@@ -709,7 +705,7 @@ fun ReadToMeStudioScreen() {
                     )
 
                     StudioTab.VOZ_AUDIO -> VozAudioTabContent(
-                        isEn = isEn,
+
                         selectedVoiceEngine = selectedVoiceEngine,
                         onSelectVoiceEngine = {
                             selectedVoiceEngine = it
@@ -755,12 +751,12 @@ fun ReadToMeStudioScreen() {
                             prefs.kokoroSpeakerId = kokoroSpeakerId
                             prefs.speechLanguage = speechLanguage
                             prefs.nativeVoiceMale = nativeVoiceMale
-                            Toast.makeText(context, if (isEn) "Settings saved successfully!" else "Configurações de áudio salvas!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Settings saved successfully!", Toast.LENGTH_SHORT).show()
                         }
                     )
 
                     StudioTab.AJUSTES -> AjustesTabContent(
-                        isEn = isEn,
+
                         geminiApiKey = geminiApiKey,
                         onGeminiApiKeyChanged = { geminiApiKey = it },
                         showGeminiApiKey = showGeminiApiKey,
@@ -772,7 +768,7 @@ fun ReadToMeStudioScreen() {
                         },
                         onSaveGeminiKey = {
                             prefs.geminiApiKey = geminiApiKey
-                            Toast.makeText(context, if (isEn) "Gemini key saved!" else "Chave do Gemini salva com sucesso!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Gemini key saved!", Toast.LENGTH_SHORT).show()
                         },
                         isFloatingBubbleEnabled = isFloatingBubbleEnabled,
                         onFloatingBubbleChanged = { enabled ->
@@ -781,9 +777,9 @@ fun ReadToMeStudioScreen() {
                             if (enabled) {
                                 if (isAccessibilityServiceEnabled(context)) {
                                     ReadToMeAccessibilityService.instance?.updateBubbleVisibility()
-                                    Toast.makeText(context, if (isEn) "Floating button active!" else "Botão flutuante ativado com sucesso!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Floating button active!", Toast.LENGTH_SHORT).show()
                                 } else {
-                                    Toast.makeText(context, if (isEn) "Enable ReadToMe under Installed Apps in Accessibility Settings." else "Ative o ReadToMe em Aplicativos Instalados na Acessibilidade.", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "Enable ReadToMe under Installed Apps in Accessibility Settings.", Toast.LENGTH_LONG).show()
                                     try {
                                         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                                     } catch (e: Exception) {
@@ -792,7 +788,7 @@ fun ReadToMeStudioScreen() {
                                 }
                             } else {
                                 ReadToMeAccessibilityService.instance?.updateBubbleVisibility()
-                                Toast.makeText(context, if (isEn) "Floating button disabled." else "Botão flutuante desativado.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Floating button disabled.", Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
@@ -1067,7 +1063,7 @@ fun GlossySwitch(
 
 @Composable
 private fun LeituraTabContent(
-    isEn: Boolean,
+
     directInputText: String,
     onTextChanged: (String) -> Unit,
     activeDocumentTitle: String,
@@ -1098,10 +1094,10 @@ private fun LeituraTabContent(
         VoiceEngineType.KOKORO, VoiceEngineType.AUTO_CASCADE -> {
             when (kokoroSpeakerId) {
                 7 -> "Camila · ReadToMe"
-                1 -> "Voz 2 (Grátis)"
-                5 -> "Voz 3 (Grátis)"
-                6 -> "Voz 4 (Grátis)"
-                8 -> "Voz 5 (Grátis)"
+                1 -> "Voice 2 (Free)"
+                5 -> "Voice 3 (Free)"
+                6 -> "Voice 4 (Free)"
+                8 -> "Voice 5 (Free)"
                 else -> "Camila · ReadToMe"
             }
         }
@@ -1109,8 +1105,7 @@ private fun LeituraTabContent(
             elevenLabsVoiceId.ifBlank { "Rachel" } + " · ElevenLabs"
         }
         VoiceEngineType.NATIVE -> {
-            if (nativeVoiceMale) (if (isEn) "Android Native (Male)" else "Nativo Android (Masc.)")
-            else (if (isEn) "Android Native (Female)" else "Nativo Android (Fem.)")
+            if (nativeVoiceMale) "Android Native (Male)" else "Android Native (Female)"
         }
         else -> "Camila · ReadToMe"
     }
@@ -1165,7 +1160,7 @@ private fun LeituraTabContent(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isEn) "Text or link" else "Texto ou link",
+                                text = "Text or link",
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -1187,7 +1182,7 @@ private fun LeituraTabContent(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ContentPaste,
-                                    contentDescription = "Colar",
+                                    contentDescription = "Paste",
                                     tint = OrangePrimary,
                                     modifier = Modifier.size(15.dp)
                                 )
@@ -1203,7 +1198,7 @@ private fun LeituraTabContent(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Clear,
-                                        contentDescription = "Limpar",
+                                        contentDescription = "Clear",
                                         tint = Color(0xFF8E93A6),
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -1238,7 +1233,7 @@ private fun LeituraTabContent(
                                     decorationBox = { innerTextField ->
                                         if (directInputText.isEmpty()) {
                                             Text(
-                                                text = if (isEn) "Paste text or article link here to narrate..." else "Cole aqui o texto ou link que deseja ouvir...",
+                                                text = "Paste text or article link here to narrate...",
                                                 color = Color(0xFF5A5F72),
                                                 fontSize = 12.sp
                                             )
@@ -1257,12 +1252,12 @@ private fun LeituraTabContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (wordCount > 0) "$wordCount ${if (isEn) "words" else "palavras"} • ~$estimatedMinutes min" else (if (isEn) "0 words • ~0 min" else "0 palavras • ~0 min"),
+                                    text = if (wordCount > 0) "$wordCount words • ~$estimatedMinutes min" else "0 words • ~0 min",
                                     fontSize = 10.sp,
                                     color = Color(0xFF6B7280)
                                 )
                                 Text(
-                                    text = activeDocumentTitle.ifBlank { "Texto Direto" },
+                                    text = activeDocumentTitle.ifBlank { "Direct Text" },
                                     fontSize = 10.sp,
                                     color = Color(0xFF8E93A6)
                                 )
@@ -1286,7 +1281,7 @@ private fun LeituraTabContent(
                             Icon(Icons.Default.Link, contentDescription = null, tint = OrangePrimary, modifier = Modifier.size(12.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isEn) "Web link detected • Tap to extract article" else "Link web detectado • Toque para extrair notícia",
+                                text = "Web link detected • Tap to extract article",
                                 fontSize = 10.5.sp,
                                 color = OrangePrimary,
                                 fontWeight = FontWeight.SemiBold
@@ -1379,7 +1374,7 @@ private fun LeituraTabContent(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
-                            text = if (isEn) "Add text" else "Adicionar texto",
+                            text = "Add text",
                             fontSize = 16.sp,
                             fontFamily = AppFont,
                             fontWeight = FontWeight.Bold,
@@ -1389,7 +1384,7 @@ private fun LeituraTabContent(
                         Spacer(modifier = Modifier.height(3.dp))
 
                         Text(
-                            text = if (isEn) "Paste text, drag a file here or choose a file." else "Cole um texto, arraste um arquivo aqui ou escolha um arquivo.",
+                            text = "Paste text, drag a file here or choose a file.",
                             fontSize = 11.sp,
                             fontFamily = AppFont,
                             color = Color(0xFF8E93A6),
@@ -1451,7 +1446,7 @@ private fun LeituraTabContent(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (isEn) "Choose file" else "Escolher arquivo",
+                                    text = "Choose file",
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF111319)
@@ -1497,7 +1492,7 @@ private fun LeituraTabContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isEn) "Reading settings" else "Configurações de leitura",
+                            text = "Reading settings",
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -1524,7 +1519,7 @@ private fun LeituraTabContent(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = if (isEn) "Voice" else "Voz",
+                                text = "Voice",
                                 fontSize = 12.sp,
                                 color = Color(0xFFD4D7E2)
                             )
@@ -1569,7 +1564,7 @@ private fun LeituraTabContent(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = if (isEn) "Speed" else "Velocidade",
+                            text = "Speed",
                             fontSize = 12.sp,
                             color = Color(0xFFD4D7E2)
                         )
@@ -1658,13 +1653,13 @@ private fun LeituraTabContent(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column {
                                         Text(
-                                            text = if (isEn) "Highlight text" else "Destacar texto",
+                                            text = "Highlight text",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White
                                         )
                                         Text(
-                                            text = if (isEn) "in reading" else "em leitura",
+                                            text = "in reading",
                                             fontSize = 9.sp,
                                             color = Color(0xFF9AA0B2)
                                         )
@@ -1717,13 +1712,13 @@ private fun LeituraTabContent(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column {
                                         Text(
-                                            text = if (isEn) "Focus mode" else "Modo foco",
+                                            text = "Focus mode",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White
                                         )
                                         Text(
-                                            text = if (isEn) "(immersive reading)" else "(leitura imersiva)",
+                                            text = "(immersive reading)",
                                             fontSize = 9.sp,
                                             color = Color(0xFF9AA0B2)
                                         )
@@ -1774,7 +1769,7 @@ private fun LeituraTabContent(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Replay,
-                        contentDescription = "Repetir",
+                        contentDescription = "Repeat",
                         tint = Color(0xFF9AA0B2),
                         modifier = Modifier.size(17.dp)
                     )
@@ -1787,7 +1782,7 @@ private fun LeituraTabContent(
                 ) {
                     Icon(
                         imageVector = Icons.Default.SkipPrevious,
-                        contentDescription = "Anterior",
+                        contentDescription = "Previous",
                         tint = Color.White,
                         modifier = Modifier.size(28.dp)
                     )
@@ -1806,7 +1801,7 @@ private fun LeituraTabContent(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
+                        contentDescription = if (isPlaying) "Pause" else "Play",
                         tint = Color.White,
                         modifier = Modifier.size(34.dp)
                     )
@@ -1819,7 +1814,7 @@ private fun LeituraTabContent(
                 ) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
-                        contentDescription = "Próximo",
+                        contentDescription = "Next",
                         tint = Color.White,
                         modifier = Modifier.size(28.dp)
                     )
@@ -1836,7 +1831,7 @@ private fun LeituraTabContent(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Timer,
-                        contentDescription = "Temporizador",
+                        contentDescription = "Sleep Timer",
                         tint = Color(0xFF9AA0B2),
                         modifier = Modifier.size(17.dp)
                     )
@@ -1946,7 +1941,7 @@ private fun LeituraTabContent(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (directInputText.isBlank()) "5 min 32 s • TXT" else "$wordCount ${if (isEn) "words" else "palavras"} • ${estimatedMinutes} min • TXT",
+                                    text = if (directInputText.isBlank()) "5 min 32 s • TXT" else "$wordCount words • ${estimatedMinutes} min • TXT",
                                     fontSize = 10.sp,
                                     color = Color(0xFF8E93A6)
                                 )
@@ -1959,7 +1954,7 @@ private fun LeituraTabContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreHoriz,
-                                contentDescription = "Opções",
+                                contentDescription = "Options",
                                 tint = Color(0xFF8E93A6),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1978,7 +1973,7 @@ private fun LeituraTabContent(
 // =========================================================================
 @Composable
 private fun BibliotecaTabContent(
-    isEn: Boolean,
+
     activeDocumentTitle: String,
     directInputText: String,
     isPlaying: Boolean,
@@ -1992,7 +1987,7 @@ private fun BibliotecaTabContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = if (isEn) "Library & History" else "Biblioteca de Leituras",
+            text = "Library & History",
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = SilverBright
@@ -2028,7 +2023,7 @@ private fun BibliotecaTabContent(
                                 .background(Color(0x22F97316))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text(if (isPlaying) "Lendo" else "Em Memória", fontSize = 10.sp, color = OrangePrimary, fontWeight = FontWeight.Bold)
+                            Text(if (isPlaying) "Reading" else "In Memory", fontSize = 10.sp, color = OrangePrimary, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -2051,7 +2046,7 @@ private fun BibliotecaTabContent(
                     ) {
                         Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isEn) "Resume Reading" else "Retomar Leitura", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Resume Reading", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2080,7 +2075,7 @@ private fun BibliotecaTabContent(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = if (isEn) "Persistent Storage & Cloud Sync (Phase 2)" else "Armazenamento & Histórico Offline (Fase 2)",
+                    text = "Persistent Storage & Cloud Sync (Phase 2)",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = SilverBright,
@@ -2090,11 +2085,7 @@ private fun BibliotecaTabContent(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = if (isEn) {
-                        "Local Room database persistence, bookmarks and document tagging are planned for Phase 2. All files loaded in your current session remain ready in the reading hub."
-                    } else {
-                        "A persistência definitiva em banco de dados local Room, marcações de página e categorização estão planejadas para a Fase 2. Todo texto carregado nesta sessão permanece pronto para leitura imediata."
-                    },
+                    text = "Local Room database persistence, bookmarks and document tagging are planned for Phase 2. All files loaded in your current session remain ready in the reading hub.",
                     fontSize = 11.sp,
                     color = SilverDark,
                     textAlign = TextAlign.Center,
@@ -2110,7 +2101,7 @@ private fun BibliotecaTabContent(
 // =========================================================================
 @Composable
 private fun VozAudioTabContent(
-    isEn: Boolean,
+
     selectedVoiceEngine: VoiceEngineType,
     onSelectVoiceEngine: (VoiceEngineType) -> Unit,
     kokoroSpeakerId: Int,
@@ -2146,7 +2137,7 @@ private fun VozAudioTabContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isEn) "Voice & Speech Engines" else "Motores de Voz & IA",
+                text = "Voice & Speech Engines",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = SilverBright
@@ -2159,7 +2150,7 @@ private fun VozAudioTabContent(
             ) {
                 Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(if (isEn) "Save All" else "Salvar Tudo", fontSize = 11.sp)
+                Text("Save All", fontSize = 11.sp)
             }
         }
 
@@ -2183,7 +2174,7 @@ private fun VozAudioTabContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isEn) "✨ AI Cascade: ReadToMe (Free) ➔ ElevenLabs" else "✨ Cascata IA: ReadToMe (Grátis) ➔ ElevenLabs",
+                        text = "✨ AI Cascade: ReadToMe (Free) ➔ ElevenLabs",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (selectedVoiceEngine == VoiceEngineType.AUTO_CASCADE) OrangePrimary else SilverBright
@@ -2193,7 +2184,7 @@ private fun VozAudioTabContent(
                 // Linha de Motores Específicos
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     EnginePill(
-                        label = if (isEn) "⚡ ReadToMe (Free)" else "⚡ ReadToMe (Grátis)",
+                        label = "⚡ ReadToMe (Free)",
                         isSelected = selectedVoiceEngine == VoiceEngineType.KOKORO,
                         modifier = Modifier.weight(1.2f),
                         onClick = { onSelectVoiceEngine(VoiceEngineType.KOKORO) }
@@ -2205,7 +2196,7 @@ private fun VozAudioTabContent(
                         onClick = { onSelectVoiceEngine(VoiceEngineType.ELEVEN_LABS) }
                     )
                     EnginePill(
-                        label = if (isEn) "Android TTS" else "Nativo",
+                        label = "Android TTS",
                         isSelected = selectedVoiceEngine == VoiceEngineType.NATIVE,
                         modifier = Modifier.weight(0.9f),
                         onClick = { onSelectVoiceEngine(VoiceEngineType.NATIVE) }
@@ -2229,13 +2220,13 @@ private fun VozAudioTabContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isEn) "1. ReadToMe · Integrated (On-Device)" else "1. ReadToMe · Integrado (On-Device)",
+                            text = "1. ReadToMe · Integrated (On-Device)",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = OrangePrimary
                         )
                         Text(
-                            text = if (isEn) "100% Offline, Neural, Free & Unlimited" else "100% Offline, Neural, Grátis e Ilimitado",
+                            text = "100% Offline, Neural, Free & Unlimited",
                             fontSize = 10.sp,
                             color = SilverMuted
                         )
@@ -2245,8 +2236,7 @@ private fun VozAudioTabContent(
                         onClick = {
                             onSelectVoiceEngine(VoiceEngineType.KOKORO)
                             val testText = directInputText.trim().ifBlank {
-                                if (isEn) "Hello! This is ReadToMe integrated neural voice, running 100% locally."
-                                else "Olá Dellanio! Esta é a voz neural ReadToMe, rodando cem por cento no seu aparelho de forma gratuita."
+                                "Hello! This is ReadToMe integrated neural voice, running 100% locally."
                             }
                             app.ttsEngine.speak(testText, currentSpeed)
                         },
@@ -2257,20 +2247,20 @@ private fun VozAudioTabContent(
                     ) {
                         Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isEn) "Listen Sample" else "Ouvir Amostra", fontSize = 11.sp)
+                        Text("Listen Sample", fontSize = 11.sp)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text(if (isEn) "Neural Voices:" else "Vozes Neurais:", fontSize = 11.sp, color = SilverBright, fontWeight = FontWeight.SemiBold)
+                Text("Neural Voices:", fontSize = 11.sp, color = SilverBright, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Nova Sequência das 5 Vozes Neurais
                 val voicesRow1 = listOf(
-                    (if (isEn) "Voice 1 (Default)" else "Voz 1 (Padrão)") to 6,
-                    (if (isEn) "Voice 2 (Classic)" else "Voz 2 (Clássica)") to 0,
-                    (if (isEn) "Voice 3 (Narrative)" else "Voz 3 (Narrativa)") to 4
+                    ("Voice 1 (Default)") to 6,
+                    ("Voice 2 (Classic)") to 0,
+                    ("Voice 3 (Narrative)") to 4
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     voicesRow1.forEach { (label, id) ->
@@ -2293,8 +2283,8 @@ private fun VozAudioTabContent(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 val voicesRow2 = listOf(
-                    (if (isEn) "Voice 4 (Dynamic)" else "Voz 4 (Dinâmica)") to 5,
-                    (if (isEn) "Voice 5 (Clear)" else "Voz 5 (Clara)") to 7
+                    ("Voice 4 (Dynamic)") to 5,
+                    ("Voice 5 (Clear)") to 7
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     voicesRow2.forEach { (label, id) ->
@@ -2325,7 +2315,7 @@ private fun VozAudioTabContent(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = if (isEn) "2. ElevenLabs (Studio Cloud)" else "2. ElevenLabs (Voz de Estúdio - Nuvem)",
+                    text = "2. ElevenLabs (Studio Cloud)",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = SilverBright
@@ -2335,7 +2325,7 @@ private fun VozAudioTabContent(
                 OutlinedTextField(
                     value = elevenLabsApiKey,
                     onValueChange = onElevenApiKeyChanged,
-                    label = { Text(if (isEn) "ElevenLabs API Key" else "Chave API ElevenLabs") },
+                    label = { Text("ElevenLabs API Key") },
                     placeholder = { Text("xi-api-key...") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -2362,10 +2352,10 @@ private fun VozAudioTabContent(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 val elevenVoices = listOf(
-                    (if (isEn) "George (Narrator / Free)" else "George (Narrador / Grátis)") to "JBFqnCBsd6RMkjVDRZzb",
-                    (if (isEn) "Sarah (Female / Free)" else "Sarah (Feminina / Grátis)") to "EXAVITQu4vr4xnSDxMaL",
-                    (if (isEn) "Roger (Expressive / Free)" else "Roger (Expressivo / Grátis)") to "CwhRBWXzGAHq8TQ4Fs17",
-                    (if (isEn) "Rachel (Paid Plan)" else "Rachel (Plano Pago)") to "21m00Tcm4TlvDq8ikWAM"
+                    ("George (Narrator / Free)") to "JBFqnCBsd6RMkjVDRZzb",
+                    ("Sarah (Female / Free)") to "EXAVITQu4vr4xnSDxMaL",
+                    ("Roger (Expressive / Free)") to "CwhRBWXzGAHq8TQ4Fs17",
+                    ("Rachel (Paid Plan)") to "21m00Tcm4TlvDq8ikWAM"
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     elevenVoices.take(2).forEach { (label, id) ->
@@ -2396,14 +2386,14 @@ private fun VozAudioTabContent(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = if (isEn) "3. Android Native Voice (Offline)" else "3. Voz Nativa do Android (Offline)",
+                    text = "3. Android Native Voice (Offline)",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = SilverBright
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (isEn) "System offline synthesizer with pure regional dialect filter." else "Sintetizador integrado do aparelho com filtro regional estrito.",
+                    text = "System offline synthesizer with pure regional dialect filter.",
                     fontSize = 11.sp,
                     color = SilverMuted
                 )
@@ -2420,7 +2410,7 @@ private fun VozAudioTabContent(
                             .padding(8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(if (isEn) "👨 Male Voice" else "👨 Voz Masculina", fontSize = 11.sp, color = if (nativeVoiceMale) OrangePrimary else SilverBright, fontWeight = if (nativeVoiceMale) FontWeight.Bold else FontWeight.Normal)
+                        Text("👨 Male Voice", fontSize = 11.sp, color = if (nativeVoiceMale) OrangePrimary else SilverBright, fontWeight = if (nativeVoiceMale) FontWeight.Bold else FontWeight.Normal)
                     }
 
                     Box(
@@ -2433,7 +2423,7 @@ private fun VozAudioTabContent(
                             .padding(8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(if (isEn) "👩 Female Voice" else "👩 Voz Feminina", fontSize = 11.sp, color = if (!nativeVoiceMale) OrangePrimary else SilverBright, fontWeight = if (!nativeVoiceMale) FontWeight.Bold else FontWeight.Normal)
+                        Text("👩 Female Voice", fontSize = 11.sp, color = if (!nativeVoiceMale) OrangePrimary else SilverBright, fontWeight = if (!nativeVoiceMale) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
 
@@ -2445,8 +2435,7 @@ private fun VozAudioTabContent(
                         val speechMgr = app.ttsEngine as? com.readtome.app.audio.SpeechManager
                         speechMgr?.nativeEngine?.applyLanguageAndVoice(speechLanguage, nativeVoiceMale)
                         val testText = directInputText.trim().ifBlank {
-                            if (isEn) "Hello! This is the Android native voice configured on your phone."
-                            else "Olá Dellanio! Esta é a voz nativa do Android configurada no seu aparelho."
+                            "Hello! This is the Android native voice configured on your phone."
                         }
                         speechMgr?.nativeEngine?.speak(testText, currentSpeed)
                     },
@@ -2457,7 +2446,7 @@ private fun VozAudioTabContent(
                 ) {
                     Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp), tint = OrangePrimary)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isEn) "Test Native Voice" else "Testar Voz Nativa", fontSize = 11.sp, color = SilverBright)
+                    Text("Test Native Voice", fontSize = 11.sp, color = SilverBright)
                 }
             }
         }
@@ -2471,14 +2460,14 @@ private fun VozAudioTabContent(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = if (isEn) "Speech & Interface Language" else "Idioma de Fala & Interface",
+                    text = "Android Voice Language",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = SilverBright
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (isEn) "Switches speech synthesis dialect and translates application UI:" else "Alterne a síntese de pronúncia e traduza a interface do app:",
+                    text = "Choose the language for the Android voice.",
                     fontSize = 11.sp,
                     color = SilverMuted
                 )
@@ -2487,6 +2476,7 @@ private fun VozAudioTabContent(
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val isPt = speechLanguage == "pt-BR"
+                    val isEnglish = speechLanguage == "en-US"
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -2497,20 +2487,20 @@ private fun VozAudioTabContent(
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("🇧🇷  Português (BR)", fontSize = 11.sp, color = if (isPt) OrangePrimary else SilverBright, fontWeight = if (isPt) FontWeight.Bold else FontWeight.Normal)
+                        Text("Brazilian Portuguese", fontSize = 11.sp, color = if (isPt) OrangePrimary else SilverBright, fontWeight = if (isPt) FontWeight.Bold else FontWeight.Normal)
                     }
 
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isEn) Color(0x33F97316) else SurfaceCardElevated)
-                            .border(1.dp, if (isEn) OrangePrimary else BorderSubtle, RoundedCornerShape(10.dp))
+                            .background(if (isEnglish) Color(0x33F97316) else SurfaceCardElevated)
+                            .border(1.dp, if (isEnglish) OrangePrimary else BorderSubtle, RoundedCornerShape(10.dp))
                             .clickable { onSelectSpeechLanguage("en-US") }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("🇺🇸  English (US)", fontSize = 11.sp, color = if (isEn) OrangePrimary else SilverBright, fontWeight = if (isEn) FontWeight.Bold else FontWeight.Normal)
+                        Text("English (US)", fontSize = 11.sp, color = if (isEnglish) OrangePrimary else SilverBright, fontWeight = if (isEnglish) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
             }
@@ -2525,7 +2515,7 @@ private fun VozAudioTabContent(
 // =========================================================================
 @Composable
 private fun AjustesTabContent(
-    isEn: Boolean,
+
     geminiApiKey: String,
     onGeminiApiKeyChanged: (String) -> Unit,
     showGeminiApiKey: Boolean,
@@ -2546,7 +2536,7 @@ private fun AjustesTabContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = if (isEn) "System Settings & AI" else "Ajustes do Sistema & IA",
+            text = "System Settings & AI",
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = SilverBright
@@ -2569,7 +2559,7 @@ private fun AjustesTabContent(
                         Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null, tint = OrangePrimary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isEn) "Editorial Intelligence (Gemini)" else "Inteligência Editorial (Gemini)",
+                            text = "Editorial Intelligence (Gemini)",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = SilverBright
@@ -2590,7 +2580,7 @@ private fun AjustesTabContent(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = if (isEn) "Converts web articles into spoken scripts, removes OCR noise and generates clear summaries." else "Gera entendimento de notícias web e transforma artigos em roteiros falados, além de remover ruídos de OCR da tela.",
+                    text = "Converts web articles into spoken scripts, removes OCR noise and generates clear summaries.",
                     fontSize = 11.sp,
                     color = SilverMuted,
                     lineHeight = 16.sp
@@ -2601,7 +2591,7 @@ private fun AjustesTabContent(
                 OutlinedTextField(
                     value = geminiApiKey,
                     onValueChange = onGeminiApiKeyChanged,
-                    label = { Text(if (isEn) "Gemini API Key" else "Chave API Gemini") },
+                    label = { Text("Gemini API Key") },
                     placeholder = { Text("AIzaSy...") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -2643,7 +2633,7 @@ private fun AjustesTabContent(
                     ) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(12.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isEn) "Get Free Google Key" else "Criar Chave Google", fontSize = 11.sp)
+                        Text("Get Free Google Key", fontSize = 11.sp)
                     }
 
                     Button(
@@ -2653,7 +2643,7 @@ private fun AjustesTabContent(
                     ) {
                         Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(12.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isEn) "Save Key" else "Salvar Chave", fontSize = 11.sp)
+                        Text("Save Key", fontSize = 11.sp)
                     }
                 }
             }
@@ -2689,7 +2679,7 @@ private fun AjustesTabContent(
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = if (isEn) "Display floating screen button" else "Exibir botão flutuante na tela",
+                                    text = "Display floating screen button",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = SilverBright
@@ -2702,7 +2692,7 @@ private fun AjustesTabContent(
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = if (isServiceActive && isFloatingBubbleEnabled) (if (isEn) "ACTIVE" else "ATIVO") else (if (isEn) "NOT ENABLED" else "REQUER ATIVAÇÃO"),
+                                        text = if (isServiceActive && isFloatingBubbleEnabled) ("ACTIVE") else ("NOT ENABLED"),
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isServiceActive && isFloatingBubbleEnabled) Color(0xFF4ADE80) else Color(0xFFFB923C)
@@ -2711,7 +2701,7 @@ private fun AjustesTabContent(
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = if (isEn) "Bubble overlay to select and read screen contents in any app." else "Ícone sobre outros apps para ler seleção imediata da tela.",
+                                text = "Bubble overlay to select and read screen contents in any app.",
                                 fontSize = 11.sp,
                                 color = SilverMuted
                             )
@@ -2726,7 +2716,7 @@ private fun AjustesTabContent(
                             try {
                                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                             } catch (e: Exception) {
-                                Toast.makeText(context, "Abra Configurações > Acessibilidade > Aplicativos Instalados > ReadToMe", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "Open Settings > Accessibility > Installed apps > ReadToMe", Toast.LENGTH_LONG).show()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = OrangePrimary),
@@ -2736,7 +2726,7 @@ private fun AjustesTabContent(
                         Icon(imageVector = Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isEn) "Enable in Accessibility Settings" else "Ativar em Aplicativos Instalados (Acessibilidade)",
+                            text = "Enable in Accessibility Settings",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -2748,7 +2738,7 @@ private fun AjustesTabContent(
 
         // RECURSOS INTEGRADOS (MODOS DE USO)
         Text(
-            text = if (isEn) "Integrated Usage Modes" else "Recursos & Modos de Uso",
+            text = "Integrated Usage Modes",
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = SilverBright
@@ -2756,26 +2746,26 @@ private fun AjustesTabContent(
 
         AjustesFeatureCard(
             icon = Icons.Default.Description,
-            title = if (isEn) "PDF & TXT Extraction" else "Importação de PDF & TXT",
-            description = if (isEn) "Read books, invoices and contracts using built-in OCR." else "Toque em 'Escolher arquivo' para ler apostilas ou faturas com OCR integrado."
+            title = "PDF & TXT Extraction",
+            description = "Read books, invoices and contracts using built-in OCR."
         )
 
         AjustesFeatureCard(
             icon = Icons.Default.Link,
-            title = if (isEn) "Smart Web News Extraction" else "Leitura Inteligente de Notícias",
-            description = if (isEn) "Paste web articles to discard menus and ads automatically." else "Cole qualquer link e toque em 'Extrair Notícia'. Remove menus e anúncios."
+            title = "Smart Web News Extraction",
+            description = "Paste web articles to discard menus and ads automatically."
         )
 
         AjustesFeatureCard(
             icon = Icons.Default.CropFree,
-            title = if (isEn) "Visual Screen Selection" else "Seleção Visual na Tela",
-            description = if (isEn) "Drag selection rectangle over WhatsApp, Telegram or apps." else "Toque no botão flutuante e arraste o retângulo para ler qualquer trecho."
+            title = "Visual Screen Selection",
+            description = "Drag selection rectangle over WhatsApp, Telegram or apps."
         )
 
         AjustesFeatureCard(
             icon = Icons.Default.Security,
-            title = if (isEn) "Samsung Accessibility Shortcut" else "Atalho Nativo da Samsung",
-            description = if (isEn) "Connected to navigation bar accessibility button." else "Integrado à barra do seu Galaxy: você pode usar o atalho do sistema."
+            title = "Samsung Accessibility Shortcut",
+            description = "Connected to navigation bar accessibility button."
         )
 
         // RODAPÉ / SOBRE
@@ -2793,7 +2783,7 @@ private fun AjustesTabContent(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = if (isEn) "Updated at ${com.readtome.app.BuildConfig.BUILD_TIME}" else "Atualizado em ${com.readtome.app.BuildConfig.BUILD_TIME}",
+                text = "Updated at ${com.readtome.app.BuildConfig.BUILD_TIME}",
                 fontSize = 10.sp,
                 color = SilverDark
             )

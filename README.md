@@ -13,7 +13,7 @@
 
 *Listen to anything on your phone in natural human voice: tap the floating bubble to read any screen or cropped selection, extract and summarize web links, or read PDF and TXT documents with intelligent multi-tier AI fallback.*
 
-[Português (README.pt-BR.md)](README.pt-BR.md)
+The app interface is in English. The Android voice defaults to US English and can be changed independently in **Voice & Audio**. Neural and cloud voice support depends on the selected engine and voice.
 
 </div>
 

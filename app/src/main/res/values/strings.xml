@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">ReadToMe</string>
-    <string name="accessibility_service_description">Permite ao ReadToMe ler textos selecionados na tela sob demanda usando síntese de voz e OCR.</string>
+    <string name="accessibility_service_description">Lets ReadToMe read selected screen text on demand using text-to-speech and OCR.</string>
 </resources>

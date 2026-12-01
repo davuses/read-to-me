@@ -314,7 +314,7 @@ class KokoroTtsEngine(
         currentSpeed = speed
 
         if (!isModelInstalled()) {
-            val errorMsg = "Modelo neural Kokoro não encontrado no aparelho. Baixe o pacote de voz nas configurações ou use a voz Nativa."
+            val errorMsg = "The Kokoro model was not found. Download the voice package in settings or select Android Native."
             Log.w(TAG, errorMsg)
             if (onErrorFallback != null) {
                 onErrorFallback?.invoke(text, speed)
@@ -364,7 +364,7 @@ class KokoroTtsEngine(
                 }
 
                 if (!initialized || tts == null) {
-                    throw IllegalStateException("Falha ao inicializar motor de voz neural offline.")
+                    throw IllegalStateException("Could not start offline neural speech synthesis.")
                 }
 
                 val speakerId = when (activeBackend) {
@@ -383,13 +383,13 @@ class KokoroTtsEngine(
                 val wavFile = withContext(Dispatchers.IO) {
                     val audio = tts!!.generate(text = textToSpeak, sid = speakerId, speed = currentSpeed)
                     if (audio == null || audio.samples.isEmpty()) {
-                        throw IllegalStateException("Motor neural retornou áudio vazio.")
+                        throw IllegalStateException("The neural engine returned empty audio.")
                     }
 
                     val cacheFile = File(context.cacheDir, "neural_cache_${System.currentTimeMillis()}.wav")
                     val saved = audio.save(cacheFile.absolutePath)
                     if (!saved || !cacheFile.exists() || cacheFile.length() == 0L) {
-                        throw IllegalStateException("Falha ao salvar buffer de áudio sintetizado em disco.")
+                        throw IllegalStateException("Could not save the synthesized audio buffer.")
                     }
                     cacheFile
                 }
@@ -414,7 +414,7 @@ class KokoroTtsEngine(
 
                 audioFocusController.abandonFocus()
                 _playbackState.value = PlaybackState.Error(
-                    "Erro Kokoro Neural: ${e.message ?: "Falha na síntese local"}"
+                    "Kokoro Neural error: ${e.message ?: "Local synthesis failed"}"
                 )
             }
         }
@@ -450,7 +450,7 @@ class KokoroTtsEngine(
                     mediaPlayer = null
                     audioFile.delete()
                     audioFocusController.abandonFocus()
-                    _playbackState.value = PlaybackState.Error("Erro na reprodução do áudio (código $what).")
+                    _playbackState.value = PlaybackState.Error("Audio playback failed (code $what).")
                     true
                 }
                 prepareAsync()
@@ -459,7 +459,7 @@ class KokoroTtsEngine(
             Log.e(TAG, "Falha ao preparar MediaPlayer: ${e.message}", e)
             audioFile.delete()
             audioFocusController.abandonFocus()
-            _playbackState.value = PlaybackState.Error("Falha ao reproduzir áudio local.")
+            _playbackState.value = PlaybackState.Error("Could not play local audio.")
         }
     }
 

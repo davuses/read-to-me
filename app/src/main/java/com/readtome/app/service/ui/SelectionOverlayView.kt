@@ -23,7 +23,7 @@ import kotlin.math.min
  * - Por padrão, seleciona a tela toda ao ser acionada.
  * - Delimita a área com linhas tracejadas ciano neon de alto contraste.
  * - Permite que o usuário redesenhe a área arrastando o dedo a qualquer momento.
- * - Oferece botões rápidos de "Ouvir Agora", "Tela Toda" e "Fechar".
+ * - Oferece botões rápidos de "Ouvir Agora", "Tela Toda" e "Close".
  */
 @SuppressLint("ViewConstructor")
 class SelectionOverlayView(
@@ -258,9 +258,9 @@ class SelectionOverlayView(
         canvas.drawRoundRect(bannerRect, 32f, 32f, pillBorderPaint)
 
         val instructionText = if (isCustomSelection) {
-            "Área selecionada marcada. Arraste para refazer."
+            "Drag to adjust the selection."
         } else {
-            "Tela inteira marcada por padrão. Arraste para recortar."
+            "Drag to select part of the screen."
         }
         canvas.drawText(instructionText, w / 2f, bannerRect.top + 70f, textPaint)
 
@@ -272,13 +272,13 @@ class SelectionOverlayView(
         if (isCustomSelection && !btnResetRect.isEmpty) {
             canvas.drawRoundRect(btnResetRect, 30f, 30f, buttonResetPaint)
             canvas.drawRoundRect(btnResetRect, 30f, 30f, buttonBorderPaint)
-            canvas.drawText("⟲ Tela Toda", btnResetRect.centerX(), btnResetRect.centerY() + 14f, buttonTextPaint)
+            canvas.drawText("⟲ Full Screen", btnResetRect.centerX(), btnResetRect.centerY() + 14f, buttonTextPaint)
         }
 
         // Desenha o Botão Principal "Ouvir Agora"
         canvas.drawRoundRect(btnPlayRect, 30f, 30f, buttonPlayPaint)
         canvas.drawRoundRect(btnPlayRect, 30f, 30f, pillBorderPaint)
-        val playText = if (isCustomSelection) "▶ Ouvir Seleção" else "▶ Ouvir Tela Toda"
+        val playText = if (isCustomSelection) "▶ Read Selection" else "▶ Read Screen"
         canvas.drawText(playText, btnPlayRect.centerX(), btnPlayRect.centerY() + 14f, buttonTextPaint)
     }
 

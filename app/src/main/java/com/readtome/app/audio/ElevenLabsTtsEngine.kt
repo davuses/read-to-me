@@ -77,7 +77,7 @@ class ElevenLabsTtsEngine(
 
         val apiKey = preferences.elevenLabsApiKey.trim()
         if (apiKey.isBlank()) {
-            _playbackState.value = PlaybackState.Error("Chave da API ElevenLabs não configurada. Insira sua chave ou use o motor Nativo.")
+            _playbackState.value = PlaybackState.Error("Add an ElevenLabs API key or select Android Native.")
             return
         }
 
@@ -120,7 +120,7 @@ class ElevenLabsTtsEngine(
                 val audioFile = downloadElevenLabsAudio(textToSpeak, voiceId, apiKey)
 
                 if (audioFile == null || !audioFile.exists() || audioFile.length() == 0L) {
-                    throw IllegalStateException("Falha ao gerar o arquivo de áudio da ElevenLabs.")
+                    throw IllegalStateException("Could not generate ElevenLabs audio.")
                 }
 
                 if (isPaused) return@launch
@@ -143,7 +143,7 @@ class ElevenLabsTtsEngine(
 
                 audioFocusController.abandonFocus()
                 _playbackState.value = PlaybackState.Error(
-                    "Erro ElevenLabs: ${e.message ?: "Falha de conexão ou cota excedida"}"
+                    "ElevenLabs error: ${e.message ?: "Connection failed or quota exceeded"}"
                 )
             }
         }
@@ -223,7 +223,7 @@ class ElevenLabsTtsEngine(
             setOnErrorListener { _, what, extra ->
                 Log.e(TAG, "MediaPlayer erro: what=$what extra=$extra")
                 file.delete()
-                _playbackState.value = PlaybackState.Error("Falha na reprodução do áudio.")
+                _playbackState.value = PlaybackState.Error("Audio playback failed.")
                 true
             }
 

@@ -78,7 +78,7 @@ class MiniMaxTtsEngine(
         val apiKey = preferences.minimaxApiKey.trim()
         if (apiKey.isBlank()) {
             _playbackState.value = PlaybackState.Error(
-                "Chave da API MiniMax não configurada. Insira sua chave da platform.minimax.io ou selecione o motor Nativo."
+                "Add your MiniMax API key from platform.minimax.io or select Android Native."
             )
             return
         }
@@ -123,7 +123,7 @@ class MiniMaxTtsEngine(
                 val audioFile = requestMiniMaxAudio(textToSpeak, model, voiceId, apiKey)
 
                 if (audioFile == null || !audioFile.exists() || audioFile.length() == 0L) {
-                    throw IllegalStateException("Falha ao gerar o arquivo de áudio da MiniMax.")
+                    throw IllegalStateException("Could not generate MiniMax audio.")
                 }
 
                 if (isPaused) return@launch
@@ -148,7 +148,7 @@ class MiniMaxTtsEngine(
 
                 audioFocusController.abandonFocus()
                 _playbackState.value = PlaybackState.Error(
-                    "Erro MiniMax: ${e.message ?: "Falha de conexão com a API MiniMax"}"
+                    "MiniMax error: ${e.message ?: "Could not connect to the MiniMax API"}"
                 )
             }
         }
@@ -211,13 +211,13 @@ class MiniMaxTtsEngine(
             val baseResp = json.optJSONObject("base_resp")
             val statusCode = baseResp?.optInt("status_code", 0) ?: 0
             if (statusCode != 0) {
-                val statusMsg = baseResp?.optString("status_msg") ?: "Erro desconhecido"
+                val statusMsg = baseResp?.optString("status_msg") ?: "Unknown error"
                 Log.e(TAG, "MiniMax base_resp status_code: $statusCode, msg: $statusMsg")
                 throw IllegalStateException("MiniMax ($statusCode): $statusMsg")
             }
 
             val dataObj = json.optJSONObject("data")
-                ?: throw IllegalStateException("Resposta da MiniMax não contém o campo 'data'.")
+                ?: throw IllegalStateException("The MiniMax response is missing the 'data' field.")
 
             val audioData = dataObj.optString("audio", "")
             val outputFile = File(context.cacheDir, "minimax_${System.currentTimeMillis()}_$currentChunkIndex.mp3")
@@ -241,7 +241,7 @@ class MiniMaxTtsEngine(
                     output.write(audioBytes)
                 }
             } else {
-                throw IllegalStateException("A MiniMax não retornou nenhum áudio válido.")
+                throw IllegalStateException("MiniMax did not return valid audio.")
             }
 
             outputFile
@@ -291,7 +291,7 @@ class MiniMaxTtsEngine(
             setOnErrorListener { _, what, extra ->
                 Log.e(TAG, "MediaPlayer erro: what=$what extra=$extra")
                 file.delete()
-                _playbackState.value = PlaybackState.Error("Falha na reprodução do áudio MiniMax.")
+                _playbackState.value = PlaybackState.Error("MiniMax audio playback failed.")
                 true
             }
 

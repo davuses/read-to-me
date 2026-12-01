@@ -20,7 +20,7 @@ object GeminiTextProcessor {
      */
     suspend fun cleanOcrText(rawText: String, apiKey: String): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("Chave da API Gemini não configurada."))
+            return@withContext Result.failure(IllegalStateException("Add a Gemini API key."))
         }
 
         try {
@@ -30,17 +30,13 @@ object GeminiTextProcessor {
             )
 
             val prompt = """
-                Você é um assistente de leitura acessível.
-                Sua tarefa é sanitizar o seguinte texto capturado por OCR da tela de um smartphone para que ele seja falado em voz alta:
-                
-                Texto Bruto:
-                \"\"\"$rawText\"\"\"
-                
-                Instruções:
-                1. Remova ruídos visuais de UI (ex: '12:34', 'visto por último', 'digite uma mensagem', botões 'enviar', 'curtir', 'compartilhar').
-                2. Reestruture frases e parágrafos quebrados para formar uma leitura fluida em Português.
-                3. Preserve fielmente o sentido das mensagens e conversas.
-                4. Retorne EXCLUSIVAMENTE o texto final para leitura, sem saudações, aspas extras ou explicações.
+                Clean the following OCR text for reading aloud.
+
+                <ocr_text>$rawText</ocr_text>
+
+                Remove obvious interface labels and repair broken lines and paragraphs.
+                Preserve the original language, words and reading order. Do not translate, summarize or rewrite.
+                Return only the cleaned text.
             """.trimIndent()
 
             val response = generativeModel.generateContent(prompt)
@@ -57,7 +53,7 @@ object GeminiTextProcessor {
      */
     suspend fun summarizeForSpokenAudio(articleText: String, apiKey: String): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("Chave da API Gemini não configurada."))
+            return@withContext Result.failure(IllegalStateException("Add a Gemini API key."))
         }
 
         try {
@@ -67,17 +63,12 @@ object GeminiTextProcessor {
             )
 
             val prompt = """
-                Você é um locutor profissional de rádio e notícias.
-                Adapte e resuma o seguinte artigo web em um roteiro de locução falada conciso, fluido e natural em Português do Brasil:
-                
-                Artigo:
-                \"\"\"$articleText\"\"\"
-                
-                Instruções:
-                1. Comece direto com o fato principal ou manchete de forma envolvente.
-                2. Use linguagem direta e fácil de compreender ouvindo.
-                3. Duração ideal de fala: 1 a 2 minutos.
-                4. Retorne EXCLUSIVAMENTE o texto da locução, sem títulos como 'Roteiro:', sem notas ou instruções entre parênteses.
+                Summarize the following article as a clear script for reading aloud.
+
+                <article>$articleText</article>
+
+                Keep the article's original language. Start with the main point and aim for one to two minutes of speech.
+                Return only the spoken script, without a heading or production notes.
             """.trimIndent()
 
             val response = generativeModel.generateContent(prompt)

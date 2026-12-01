@@ -57,7 +57,7 @@ object WebArticleExtractor {
             val readability = Readability4J(url, rawHtml)
             val article = readability.parse()
 
-            val title = article.title ?: document.title() ?: "Artigo Web"
+            val title = article.title ?: document.title() ?: "Web Article"
             val textContent = article.textContent ?: ""
 
             if (textContent.isBlank()) {

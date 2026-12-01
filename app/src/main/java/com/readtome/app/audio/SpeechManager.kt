@@ -91,13 +91,13 @@ class SpeechManager(
 
             scope.launch(Dispatchers.Main) {
                 val label = when (fallbackEngine) {
-                    elevenLabsEngine -> "ElevenLabs (Nuvem)"
+                    elevenLabsEngine -> "ElevenLabs (Cloud)"
                     miniMaxEngine -> "MiniMax"
-                    else -> "Android Nativo"
+                    else -> "Android Native"
                 }
                 android.widget.Toast.makeText(
                     context,
-                    "ReadToMe Neural indisponível. Alternando para $label.",
+                    "ReadToMe Neural is unavailable. Switching to $label.",
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -115,10 +115,10 @@ class SpeechManager(
             }
 
             scope.launch(Dispatchers.Main) {
-                val label = if (fallbackEngine === miniMaxEngine) "MiniMax" else "Android Nativo offline"
+                val label = if (fallbackEngine === miniMaxEngine) "MiniMax" else "Android Native Offline"
                 android.widget.Toast.makeText(
                     context,
-                    "ElevenLabs sem cota. Alternando para $label...",
+                    "ElevenLabs quota exhausted. Switching to $label…",
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -132,7 +132,7 @@ class SpeechManager(
             scope.launch(Dispatchers.Main) {
                 android.widget.Toast.makeText(
                     context,
-                    "MiniMax sem saldo. Usando voz Nativa offline.",
+                    "MiniMax balance exhausted. Using the offline Android voice.",
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
