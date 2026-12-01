@@ -223,6 +223,13 @@ class ReadToMeAccessibilityService : AccessibilityService() {
                     .put("elapsed_ms", result.elapsedMs)
                     .put("scroll_actions", result.scrollActions)
                     .put("blocks", JSONArray(result.blocks))
+                result.boundaryEvidence?.let { evidence ->
+                    json.put("boundary_evidence", JSONObject()
+                        .put("start_verified", evidence.startVerified)
+                        .put("initial_end_exposed", evidence.initialEndExposed)
+                        .put("end_marker_seen", evidence.endMarkerSeen)
+                        .put("terminal_end_exposed", evidence.terminalEndExposed))
+                }
                 filesDir.resolve("codex-article-result.json").writeText(json.toString())
             }
             showArticlePreview(result)

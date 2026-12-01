@@ -3,13 +3,21 @@ package com.readtome.app.service
 internal enum class Coverage { COMPLETE, PARTIAL, UNSUPPORTED }
 internal enum class ArticleRoute { TREE, SCROLL, OCR, URL }
 
+internal data class ArticleBoundaryEvidence(
+    val startVerified: Boolean,
+    val initialEndExposed: Boolean,
+    val endMarkerSeen: Boolean,
+    val terminalEndExposed: Boolean
+)
+
 internal data class ArticleResult(
     val blocks: List<String>,
     val coverage: Coverage,
     val route: ArticleRoute,
     val reason: String,
     val elapsedMs: Long = 0,
-    val scrollActions: Int = 0
+    val scrollActions: Int = 0,
+    val boundaryEvidence: ArticleBoundaryEvidence? = null
 ) {
     val text: String get() = blocks.joinToString("\n\n")
 }

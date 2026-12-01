@@ -24,6 +24,7 @@ internal class ArticleCapture(
         val visible: MutableList<WindowStitch.Block> = mutableListOf(),
         var end: Boolean = false,
         var visibleEnd: Boolean = false,
+        var endMarkerSeen: Boolean = false,
         var sensitive: Boolean = false
     )
 
@@ -86,11 +87,16 @@ internal class ArticleCapture(
         }
         val initialContainer = scrollable(contentRoot(initialRoot, active))
         val fromTop = initialContainer == null || !hasAction(initialContainer, BACKWARD)
+        var endMarkerSeen = first.endMarkerSeen
+        var terminalEndExposed = first.end
+        fun boundaryEvidence() = ArticleBoundaryEvidence(fromTop, first.end, endMarkerSeen, terminalEndExposed)
         if (first.end && fromTop) {
-            return ArticleResult(first.tree, Coverage.COMPLETE, ArticleRoute.TREE, "The article tree exposed an explicit ending.")
+            return ArticleResult(first.tree, Coverage.COMPLETE, ArticleRoute.TREE,
+                "The article tree exposed an explicit ending.", boundaryEvidence = boundaryEvidence())
         }
         if (initialContainer == null || !ArticleText.hasBody(first.visible.map { it.text })) {
-            return ArticleResult(first.tree, Coverage.PARTIAL, ArticleRoute.TREE, "The available tree has no verified ending.")
+            return ArticleResult(first.tree, Coverage.PARTIAL, ArticleRoute.TREE,
+                "The available tree has no verified ending.", boundaryEvidence = boundaryEvidence())
         }
 
         val stitch = WindowStitch(first.visible)
@@ -132,6 +138,8 @@ internal class ArticleCapture(
                 break
             }
             val next = snapshot(currentRoot, active)
+            endMarkerSeen = endMarkerSeen || next.endMarkerSeen
+            terminalEndExposed = terminalEndExposed || next.end
             val extendsTree = next.tree.size >= bestTree.size && next.tree.take(bestTree.size) == bestTree
             if (extendsTree) bestTree = next.tree.toList()
             if (next.end && extendsTree && fromTop && bestTree.firstOrNull() == first.tree.firstOrNull()) {
@@ -169,7 +177,7 @@ internal class ArticleCapture(
         }
         return ArticleResult(
             blocks, if (confirmedBlocks != null) Coverage.COMPLETE else Coverage.PARTIAL,
-            ArticleRoute.SCROLL, reason, scrollActions = attempts
+            ArticleRoute.SCROLL, reason, scrollActions = attempts, boundaryEvidence = boundaryEvidence()
         )
     }
 
@@ -221,6 +229,7 @@ internal class ArticleCapture(
             val text = node.text?.toString()?.trim().orEmpty()
             val description = node.contentDescription?.toString()?.trim().orEmpty()
             if (ArticleText.end(text) || ArticleText.end(description)) {
+                result.endMarkerSeen = true
                 result.end = true
                 if (node.isVisibleToUser) result.visibleEnd = true
                 return
@@ -240,6 +249,7 @@ internal class ArticleCapture(
                 }
             }
             if (text.lines().lastOrNull()?.let(ArticleText::end) == true) {
+                result.endMarkerSeen = true
                 result.end = true
                 if (node.isVisibleToUser) result.visibleEnd = true
             }
