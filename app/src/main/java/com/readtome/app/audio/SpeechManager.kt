@@ -1,32 +1,22 @@
 package com.readtome.app.audio
 
 import android.content.Context
-import android.util.Log
 import com.readtome.app.data.UserPreferencesRepository
 import com.readtome.app.data.VoiceEngineType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/**
- * Gerenciador unificado de síntese de voz com Cascata Inteligente de Fallback:
- * 1. ReadToMe Neural Offline (Principal: Ultra-rápido, privacidade total e sem consumo de dados)
- * 2. ElevenLabs (Fallback Nuvem: Ultra-realismo de estúdio com IA generativa)
- * 3. MiniMax (Fallback Alternativo Nuvem)
- * 4. Android Nativo (Fallback Final: 100% offline para garantir que a fala nunca pare)
- */
+/** Routes playback to the selected provider. Automatic mode alone allows fallback. */
 class SpeechManager(
     private val context: Context,
     private val preferences: UserPreferencesRepository
 ) : TtsEngine {
-
-    companion object {
-        private const val TAG = "SpeechManager"
-    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -43,142 +33,70 @@ class SpeechManager(
 
     private var activeEngine: TtsEngine = nativeEngine
 
+    private var automatic = false
+
     init {
-        // Observa os estados dos motores
-        scope.launch {
-            nativeEngine.playbackState.collect { state ->
-                if (activeEngine === nativeEngine) {
-                    _playbackState.value = state
+        for (engine in listOf(nativeEngine, elevenLabsEngine, kokoroEngine, miniMaxEngine)) {
+            scope.launch {
+                engine.playbackState.collect { state ->
+                    if (activeEngine === engine) _playbackState.value = state
                 }
             }
-        }
-        scope.launch {
-            elevenLabsEngine.playbackState.collect { state ->
-                if (activeEngine === elevenLabsEngine) {
-                    _playbackState.value = state
-                }
-            }
-        }
-        scope.launch {
-            kokoroEngine.playbackState.collect { state ->
-                if (activeEngine === kokoroEngine) {
-                    _playbackState.value = state
-                }
-            }
-        }
-        scope.launch {
-            miniMaxEngine.playbackState.collect { state ->
-                if (activeEngine === miniMaxEngine) {
-                    _playbackState.value = state
-                }
-            }
-        }
-
-        // Fallback do ReadToMe Neural (Kokoro Offline) -> ElevenLabs -> MiniMax -> Nativo
-        kokoroEngine.onErrorFallback = { remainingText, speed ->
-            Log.w(TAG, "ReadToMe Neural Offline falhou ou modelo ausente. Ativando fallback...")
-            val fallbackEngine = if (preferences.voiceEngine == VoiceEngineType.AUTO_CASCADE) {
-                if (preferences.elevenLabsApiKey.isNotBlank()) {
-                    elevenLabsEngine
-                } else if (preferences.minimaxApiKey.isNotBlank()) {
-                    miniMaxEngine
-                } else {
-                    nativeEngine
-                }
-            } else {
-                nativeEngine
-            }
-
-            scope.launch(Dispatchers.Main) {
-                val label = when (fallbackEngine) {
-                    elevenLabsEngine -> "ElevenLabs (Cloud)"
-                    miniMaxEngine -> "MiniMax"
-                    else -> "Android Native"
-                }
-                android.widget.Toast.makeText(
-                    context,
-                    "ReadToMe Neural is unavailable. Switching to $label.",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            }
-            activeEngine = fallbackEngine
-            fallbackEngine.speak(remainingText, speed)
-        }
-
-        // Fallback da ElevenLabs -> MiniMax -> Android Nativo
-        elevenLabsEngine.onQuotaExceeded = { remainingText, speed ->
-            Log.w(TAG, "ElevenLabs sem créditos/cota. Ativando fallback...")
-            val fallbackEngine = if (preferences.minimaxApiKey.isNotBlank()) {
-                miniMaxEngine
-            } else {
-                nativeEngine
-            }
-
-            scope.launch(Dispatchers.Main) {
-                val label = if (fallbackEngine === miniMaxEngine) "MiniMax" else "Android Native Offline"
-                android.widget.Toast.makeText(
-                    context,
-                    "ElevenLabs quota exhausted. Switching to $label…",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            }
-            activeEngine = fallbackEngine
-            fallbackEngine.speak(remainingText, speed)
-        }
-
-        // Fallback da MiniMax -> Android Nativo
-        miniMaxEngine.onQuotaExceeded = { remainingText, speed ->
-            Log.w(TAG, "MiniMax sem créditos/cota. Ativando fallback para Android Nativo...")
-            scope.launch(Dispatchers.Main) {
-                android.widget.Toast.makeText(
-                    context,
-                    "MiniMax balance exhausted. Using the offline Android voice.",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            }
-            activeEngine = nativeEngine
-            nativeEngine.speak(remainingText, speed)
         }
     }
 
     override fun speak(text: String, speed: Float) {
-        val targetEngine = determineInitialEngine()
+        val selected = preferences.voiceEngine
+        automatic = selected == VoiceEngineType.AUTO_CASCADE
+        kokoroEngine.onErrorFallback = if (automatic) { remaining, rate ->
+            fallbackFrom(kokoroEngine, cloudFallback(), remaining, rate)
+        } else null
+        elevenLabsEngine.onQuotaExceeded = if (automatic) { remaining, rate ->
+            fallbackFrom(elevenLabsEngine, miniMaxOrNative(), remaining, rate)
+        } else null
+        miniMaxEngine.onQuotaExceeded = if (automatic) { remaining, rate ->
+            fallbackFrom(miniMaxEngine, nativeEngine, remaining, rate)
+        } else null
 
-        if (activeEngine !== targetEngine) {
-            activeEngine.stop()
-            activeEngine = targetEngine
-        }
-
-        Log.i(TAG, "Iniciando síntese de voz usando: ${activeEngine.javaClass.simpleName}")
-        activeEngine.speak(text, speed)
-    }
-
-    private fun determineInitialEngine(): TtsEngine {
-        return when (preferences.voiceEngine) {
-            VoiceEngineType.AUTO_CASCADE -> {
-                // Cascata inteligente solicitada: ReadToMe Neural (Offline) ➔ ElevenLabs ➔ MiniMax ➔ Nativo
-                if (kokoroEngine.isModelInstalled()) {
-                    kokoroEngine
-                } else if (preferences.elevenLabsApiKey.isNotBlank()) {
-                    elevenLabsEngine
-                } else if (preferences.minimaxApiKey.isNotBlank()) {
-                    miniMaxEngine
-                } else {
-                    nativeEngine
-                }
-            }
-            VoiceEngineType.ELEVEN_LABS -> {
-                if (preferences.elevenLabsApiKey.isNotBlank()) elevenLabsEngine else nativeEngine
-            }
-            VoiceEngineType.KOKORO -> {
-                if (kokoroEngine.isModelInstalled()) kokoroEngine else nativeEngine
-            }
-            VoiceEngineType.MINIMAX -> {
-                if (preferences.minimaxApiKey.isNotBlank()) miniMaxEngine else nativeEngine
-            }
+        val target = when (selected) {
+            VoiceEngineType.AUTO_CASCADE -> if (kokoroEngine.isModelInstalled()) kokoroEngine else cloudFallback()
+            VoiceEngineType.ELEVEN_LABS -> elevenLabsEngine
+            VoiceEngineType.KOKORO -> kokoroEngine
+            VoiceEngineType.MINIMAX -> miniMaxEngine
             VoiceEngineType.NATIVE -> nativeEngine
         }
+        selectEngine(target)
+        if (target === kokoroEngine) kokoroEngine.speakLocal(text, speed, kokoroOnly = !automatic)
+        else target.speak(text, speed)
+        _playbackState.value = activeEngine.playbackState.value
     }
+
+    private fun selectEngine(target: TtsEngine) {
+        if (activeEngine !== target) {
+            val previous = activeEngine
+            activeEngine = target
+            previous.stop()
+        }
+    }
+
+    private fun fallbackFrom(source: TtsEngine, target: TtsEngine, text: String, speed: Float) {
+        if (!automatic || activeEngine !== source) return
+        selectEngine(target)
+        val label = when (target) {
+            elevenLabsEngine -> "ElevenLabs"
+            miniMaxEngine -> "MiniMax"
+            else -> "Android Native"
+        }
+        android.widget.Toast.makeText(context, "Automatic speech switched to $label.", android.widget.Toast.LENGTH_SHORT).show()
+        target.speak(text, speed)
+        _playbackState.value = target.playbackState.value
+    }
+
+    private fun cloudFallback(): TtsEngine =
+        if (preferences.elevenLabsApiKey.isNotBlank()) elevenLabsEngine else miniMaxOrNative()
+
+    private fun miniMaxOrNative(): TtsEngine =
+        if (preferences.minimaxApiKey.isNotBlank()) miniMaxEngine else nativeEngine
 
     override fun pause() {
         activeEngine.pause()
@@ -189,6 +107,7 @@ class SpeechManager(
     }
 
     override fun stop() {
+        automatic = false
         kokoroEngine.stop()
         nativeEngine.stop()
         elevenLabsEngine.stop()
@@ -204,6 +123,8 @@ class SpeechManager(
     }
 
     override fun release() {
+        automatic = false
+        scope.cancel()
         kokoroEngine.release()
         nativeEngine.release()
         elevenLabsEngine.release()

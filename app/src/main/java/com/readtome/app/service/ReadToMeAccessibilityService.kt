@@ -20,6 +20,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.readtome.app.ReadToMeApp
+import com.readtome.app.audio.PlaybackState
 import com.readtome.app.data.ai.GeminiTextProcessor
 import com.readtome.app.service.ui.FloatingBubbleView
 import com.readtome.app.service.ui.ArticlePreview
@@ -159,6 +160,9 @@ class ReadToMeAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             ReadToMeApp.instance.ttsEngine.playbackState.collect { state ->
                 floatingBubbleView?.updatePlaybackState(state)
+                if (state is PlaybackState.Error && articlePreview == null) {
+                    Toast.makeText(this@ReadToMeAccessibilityService, state.message, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -259,13 +263,13 @@ class ReadToMeAccessibilityService : AccessibilityService() {
 
     private fun showArticlePreview(result: ArticleResult, suggestedUrl: String?) {
         var visibleResult = result
-        val preview = ArticlePreview(this, ::closeArticlePreview) { url ->
+        val preview = ArticlePreview(this, ::closeArticlePreview, ::readCapturedArticle) { url ->
             serviceScope.launch {
                 val view = articlePreview ?: return@launch
                 val fetched = capturePublicUrl(url)
                 if (articlePreview !== view) return@launch
                 if (fetched.coverage != Coverage.COMPLETE && visibleResult.blocks.isNotEmpty()) {
-                    view.showFetchFailure(visibleResult, fetched.reason)
+                    view.showStatus(visibleResult, fetched.reason)
                 } else {
                     visibleResult = fetched
                     view.show(fetched)
@@ -281,6 +285,14 @@ class ReadToMeAccessibilityService : AccessibilityService() {
         } catch (_: WindowManager.BadTokenException) {
             floatingBubbleView?.visibility = View.VISIBLE
         }
+    }
+
+    private fun readCapturedArticle(article: ArticleResult) {
+        val app = ReadToMeApp.instance
+        app.ttsEngine.speak(article.text, app.preferences.playbackSpeed)
+        val state = app.ttsEngine.playbackState.value
+        if (state is PlaybackState.Error) articlePreview?.showStatus(article, state.message)
+        else closeArticlePreview()
     }
 
     private fun closeArticlePreview() {
@@ -358,7 +370,6 @@ class ReadToMeAccessibilityService : AccessibilityService() {
             val extractedNodeText = extractTextFromAccessibilityNodes(selectedRect)
 
             if (extractedNodeText.isNotBlank()) {
-                Log.d(TAG, "Extração bem-sucedida via nós nativos: ${extractedNodeText.take(60)}...")
                 closeSelectionOverlay()
                 dispatchTextToPipeline(extractedNodeText)
                 return
@@ -491,7 +502,6 @@ class ReadToMeAccessibilityService : AccessibilityService() {
             .addOnSuccessListener { visionText ->
                 val detectedText = visionText.text
                 if (detectedText.isNotBlank()) {
-                    Log.d(TAG, "Texto extraído com sucesso pelo OCR: ${detectedText.take(60)}...")
                     dispatchTextToPipeline(detectedText)
                 } else {
                     Log.w(TAG, "OCR não detectou nenhum texto na área recortada.")
@@ -523,7 +533,6 @@ class ReadToMeAccessibilityService : AccessibilityService() {
                     rawText
                 }
 
-                Log.i(TAG, "Iniciando síntese de voz para: ${textToRead.take(80)}...")
                 setupFloatingBubble()
                 app.ttsEngine.stop()
                 app.ttsEngine.speak(textToRead, prefs.playbackSpeed)

@@ -14,10 +14,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.readtome.app.service.ArticleResult
+import com.readtome.app.service.Coverage
 
 internal class ArticlePreview(
     context: Context,
     private val dismiss: () -> Unit,
+    private val playArticle: ((ArticleResult) -> Unit)? = null,
     fetchUrl: (String) -> Unit
 ) : LinearLayout(context) {
     val windowParams = WindowManager.LayoutParams(
@@ -31,6 +33,11 @@ internal class ArticlePreview(
     private val summary = TextView(context)
     private val detail = TextView(context)
     private val text = TextView(context)
+    private var currentArticle: ArticleResult? = null
+    private val listen = Button(context).apply {
+        visibility = View.GONE
+        setOnClickListener { currentArticle?.let { playArticle?.invoke(it) } }
+    }
     private val fetch = Button(context).apply { this.text = "Fetch" }
     private val urlRow = LinearLayout(context).apply { visibility = View.GONE }
     private val field = EditText(context).apply {
@@ -58,6 +65,7 @@ internal class ArticlePreview(
         addView(summary)
         addView(detail)
         addView(ScrollView(context).apply { addView(text) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(listen)
 
         urlRow.addView(field, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         urlRow.addView(fetch)
@@ -80,12 +88,15 @@ internal class ArticlePreview(
         urlRow.visibility = View.VISIBLE
     }
 
-    fun showFetchFailure(result: ArticleResult, reason: String) {
+    fun showStatus(result: ArticleResult, reason: String) {
         show(result)
         detail.append("\n$reason")
     }
 
     fun show(result: ArticleResult) {
+        currentArticle = result
+        listen.visibility = if (playArticle != null && result.blocks.isNotEmpty()) View.VISIBLE else View.GONE
+        listen.text = if (result.coverage == Coverage.COMPLETE) "Read article aloud" else "Read available text aloud"
         summary.text = result.coverage.name.lowercase().replaceFirstChar(Char::uppercase) + " · " + result.route.name
         detail.text = listOfNotNull(
             result.title, result.sourceUrl, result.reason, "${result.blocks.size} blocks · ${result.elapsedMs} ms"

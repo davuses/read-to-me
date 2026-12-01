@@ -1091,16 +1091,8 @@ private fun LeituraTabContent(
 
     // Rótulo da voz ativa
     val voiceDisplayName = when (selectedVoiceEngine) {
-        VoiceEngineType.KOKORO, VoiceEngineType.AUTO_CASCADE -> {
-            when (kokoroSpeakerId) {
-                7 -> "Camila · ReadToMe"
-                1 -> "Voice 2 (Free)"
-                5 -> "Voice 3 (Free)"
-                6 -> "Voice 4 (Free)"
-                8 -> "Voice 5 (Free)"
-                else -> "Camila · ReadToMe"
-            }
-        }
+        VoiceEngineType.KOKORO -> "Kokoro · Speaker $kokoroSpeakerId"
+        VoiceEngineType.AUTO_CASCADE -> "Automatic provider selection"
         VoiceEngineType.ELEVEN_LABS -> {
             elevenLabsVoiceId.ifBlank { "Rachel" } + " · ElevenLabs"
         }
@@ -2174,7 +2166,7 @@ private fun VozAudioTabContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "✨ AI Cascade: ReadToMe (Free) ➔ ElevenLabs",
+                        text = "Automatic provider selection",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (selectedVoiceEngine == VoiceEngineType.AUTO_CASCADE) OrangePrimary else SilverBright
@@ -2184,7 +2176,7 @@ private fun VozAudioTabContent(
                 // Linha de Motores Específicos
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     EnginePill(
-                        label = "⚡ ReadToMe (Free)",
+                        label = "Kokoro",
                         isSelected = selectedVoiceEngine == VoiceEngineType.KOKORO,
                         modifier = Modifier.weight(1.2f),
                         onClick = { onSelectVoiceEngine(VoiceEngineType.KOKORO) }
@@ -2220,13 +2212,13 @@ private fun VozAudioTabContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "1. ReadToMe · Integrated (On-Device)",
+                            text = "Kokoro · On-device",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = OrangePrimary
                         )
                         Text(
-                            text = "100% Offline, Neural, Free & Unlimited",
+                            text = "Uses the installed Kokoro model package",
                             fontSize = 10.sp,
                             color = SilverMuted
                         )
@@ -2236,7 +2228,7 @@ private fun VozAudioTabContent(
                         onClick = {
                             onSelectVoiceEngine(VoiceEngineType.KOKORO)
                             val testText = directInputText.trim().ifBlank {
-                                "Hello! This is ReadToMe integrated neural voice, running 100% locally."
+                                "Hello. This is the local Kokoro voice."
                             }
                             app.ttsEngine.speak(testText, currentSpeed)
                         },

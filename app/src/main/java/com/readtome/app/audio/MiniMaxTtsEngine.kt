@@ -6,6 +6,7 @@ import android.media.PlaybackParams
 import android.os.Build
 import android.util.Log
 import com.readtome.app.data.UserPreferencesRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -129,8 +130,10 @@ class MiniMaxTtsEngine(
                 if (isPaused) return@launch
 
                 playAudioFile(audioFile)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                Log.e(TAG, "Erro na síntese MiniMax: ${e.message}", e)
+                Log.w(TAG, "MiniMax synthesis failed (${e.javaClass.simpleName}).")
                 val isQuotaIssue = e.message?.let {
                     it.contains("401") || it.contains("402") || it.contains("429") ||
                     it.contains("1004") || it.contains("1005") || it.contains("1008") ||
@@ -148,7 +151,8 @@ class MiniMaxTtsEngine(
 
                 audioFocusController.abandonFocus()
                 _playbackState.value = PlaybackState.Error(
-                    "MiniMax error: ${e.message ?: "Could not connect to the MiniMax API"}"
+                    if (isQuotaIssue) "MiniMax denied the request. Check the API key and quota."
+                    else "MiniMax could not generate audio. Check the connection and voice settings."
                 )
             }
         }
@@ -200,9 +204,8 @@ class MiniMaxTtsEngine(
 
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
-                val errorStreamText = connection.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $responseCode"
-                Log.e(TAG, "MiniMax API HTTP erro: $responseCode - $errorStreamText")
-                throw IllegalStateException("MiniMax [$responseCode]: $errorStreamText")
+                connection.errorStream?.close()
+                throw IllegalStateException("MiniMax HTTP $responseCode")
             }
 
             val responseBody = connection.inputStream.bufferedReader().use { it.readText() }
@@ -211,9 +214,7 @@ class MiniMaxTtsEngine(
             val baseResp = json.optJSONObject("base_resp")
             val statusCode = baseResp?.optInt("status_code", 0) ?: 0
             if (statusCode != 0) {
-                val statusMsg = baseResp?.optString("status_msg") ?: "Unknown error"
-                Log.e(TAG, "MiniMax base_resp status_code: $statusCode, msg: $statusMsg")
-                throw IllegalStateException("MiniMax ($statusCode): $statusMsg")
+                throw IllegalStateException("MiniMax status $statusCode")
             }
 
             val dataObj = json.optJSONObject("data")

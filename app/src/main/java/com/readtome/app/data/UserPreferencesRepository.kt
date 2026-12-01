@@ -81,7 +81,7 @@ class UserPreferencesRepository(context: Context) {
         set(value) = prefs.edit().putString(KEY_VOICE_ENGINE, value.name).apply()
 
     var isAiCleaningEnabled: Boolean
-        get() = prefs.getBoolean(KEY_CLEAN_OCR_WITH_AI, true)
+        get() = prefs.getBoolean(KEY_CLEAN_OCR_WITH_AI, false)
         set(value) = prefs.edit().putBoolean(KEY_CLEAN_OCR_WITH_AI, value).apply()
 
     var isFloatingBubbleEnabled: Boolean

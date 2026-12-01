@@ -1,6 +1,5 @@
 package com.readtome.app.audio
 
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -85,7 +84,7 @@ class MediaSessionManager(
                     state.speed
                 )
                 mediaSession.setPlaybackState(stateBuilder.build())
-                showNotification(state.currentSentence, isPlaying = true)
+                showNotification(isPlaying = true)
             }
             is PlaybackState.Paused -> {
                 stateBuilder.setState(
@@ -94,7 +93,7 @@ class MediaSessionManager(
                     1.0f
                 )
                 mediaSession.setPlaybackState(stateBuilder.build())
-                showNotification(state.currentSentence, isPlaying = false)
+                showNotification(isPlaying = false)
             }
             is PlaybackState.Idle,
             is PlaybackState.Error -> {
@@ -117,7 +116,7 @@ class MediaSessionManager(
         }
     }
 
-    private fun showNotification(content: String, isPlaying: Boolean) {
+    private fun showNotification(isPlaying: Boolean) {
         val openAppIntent = Intent(context, MainActivity::class.java)
         val contentPendingIntent = PendingIntent.getActivity(
             context,
@@ -129,14 +128,13 @@ class MediaSessionManager(
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("ReadToMe Reading")
-            .setContentText(content)
+            .setContentText(if (isPlaying) "Reading aloud" else "Playback paused")
             .setContentIntent(contentPendingIntent)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(isPlaying)
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSession.sessionToken)
-                    .setShowActionsInCompactView(0, 1)
             )
             .build()
 

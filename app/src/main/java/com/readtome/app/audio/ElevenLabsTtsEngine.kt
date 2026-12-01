@@ -6,6 +6,7 @@ import android.media.PlaybackParams
 import android.os.Build
 import android.util.Log
 import com.readtome.app.data.UserPreferencesRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,7 +78,7 @@ class ElevenLabsTtsEngine(
 
         val apiKey = preferences.elevenLabsApiKey.trim()
         if (apiKey.isBlank()) {
-            _playbackState.value = PlaybackState.Error("Add an ElevenLabs API key or select Android Native.")
+            _playbackState.value = PlaybackState.Error("Add an ElevenLabs API key to use this provider.")
             return
         }
 
@@ -126,8 +127,10 @@ class ElevenLabsTtsEngine(
                 if (isPaused) return@launch
 
                 playAudioFile(audioFile)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                Log.e(TAG, "Erro na síntese ElevenLabs: ${e.message}", e)
+                Log.w(TAG, "ElevenLabs synthesis failed (${e.javaClass.simpleName}).")
                 val isQuotaIssue = e.message?.let {
                     it.contains("401") || it.contains("402") || it.contains("429") ||
                     it.contains("quota", ignoreCase = true) || it.contains("credit", ignoreCase = true)
@@ -143,7 +146,8 @@ class ElevenLabsTtsEngine(
 
                 audioFocusController.abandonFocus()
                 _playbackState.value = PlaybackState.Error(
-                    "ElevenLabs error: ${e.message ?: "Connection failed or quota exceeded"}"
+                    if (isQuotaIssue) "ElevenLabs denied the request. Check the API key and quota."
+                    else "ElevenLabs could not generate audio. Check the connection and voice settings."
                 )
             }
         }
@@ -180,9 +184,8 @@ class ElevenLabsTtsEngine(
 
                 val responseCode = connection.responseCode
                 if (responseCode !in 200..299) {
-                    val errorMsg = connection.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $responseCode"
-                    Log.e(TAG, "ElevenLabs API erro: $responseCode - $errorMsg")
-                    throw IllegalStateException("ElevenLabs [$responseCode]: $errorMsg")
+                    connection.errorStream?.close()
+                    throw IllegalStateException("ElevenLabs HTTP $responseCode")
                 }
 
                 val outputFile = File(context.cacheDir, "eleven_${System.currentTimeMillis()}_$currentChunkIndex.mp3")
