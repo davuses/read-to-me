@@ -19,6 +19,7 @@ internal class ArticleCapture(
     private val readWindowOcr: suspend (Int) -> List<String>
 ) {
     private data class Target(val window: Int, val owner: String)
+    private data class ContentScope(val node: AccessibilityNodeInfo, val nativeScrollRegion: Boolean)
     private data class Snapshot(
         val tree: MutableList<String> = mutableListOf(),
         val visible: MutableList<WindowStitch.Block> = mutableListOf(),
@@ -58,11 +59,13 @@ internal class ArticleCapture(
         scrollEvents = 0
         try {
             val page = contentRoot(initialRoot, active)
-            val article = findArticle(page, active)
-            val articleSnapshot = article?.let { snapshot(it, active) }
-            val scoped = articleSnapshot?.takeIf { ArticleText.hasBody(it.tree) }
+            val scope = findArticle(page, active)?.let { ContentScope(it, nativeScrollRegion = false) }
+                ?: if (page == initialRoot && active.owner !in BROWSER_PACKAGES) {
+                    scrollable(page)?.takeUnless { it == page }?.let { ContentScope(it, nativeScrollRegion = true) }
+                } else null
+            val scoped = scope?.let { snapshot(it.node, active) }?.takeIf { ArticleText.hasBody(it.tree) }
             val first = scoped ?: snapshot(page, active)
-            val tree = captureTree(active, page, first, article.takeIf { scoped != null })
+            val tree = captureTree(active, page, first, scope.takeIf { scoped != null })
             val normalized = if (tree.coverage == Coverage.UNSUPPORTED && !first.sensitive && root(active) != null) {
                 val blocks = readWindowOcr(active.window).flatMap {
                     ArticleText.blocks(it.replace(Regex("[\\r\\n]+"), " "))
@@ -89,7 +92,7 @@ internal class ArticleCapture(
         active: Target,
         initialPage: AccessibilityNodeInfo,
         first: Snapshot,
-        article: AccessibilityNodeInfo?
+        scope: ContentScope?
     ): ArticleResult {
         if (!ArticleText.hasBody(first.tree)) {
             return ArticleResult(emptyList(), Coverage.UNSUPPORTED, ArticleRoute.TREE, "No article body in the accessibility tree.")
@@ -146,7 +149,7 @@ internal class ArticleCapture(
                 reason = "The foreground window changed."
                 break
             }
-            val next = currentSnapshot(currentRoot, active, article)
+            val next = currentSnapshot(currentRoot, active, scope)
             if (next == null) {
                 reason = "The article region changed during capture."
                 break
@@ -181,7 +184,7 @@ internal class ArticleCapture(
                                 reason = "The foreground window changed."
                                 break
                             }
-                            val previous = currentSnapshot(previousRoot, active, article)
+                            val previous = currentSnapshot(previousRoot, active, scope)
                             if (previous != null && stitch.isAtPreviousViewport(previous.visible, tolerance)) {
                                 gestures = true
                                 stable = 0
@@ -237,11 +240,11 @@ internal class ArticleCapture(
     private fun contentRoot(root: AccessibilityNodeInfo, active: Target): AccessibilityNodeInfo =
         webView(root, active) ?: root
 
-    private fun currentSnapshot(root: AccessibilityNodeInfo, active: Target, article: AccessibilityNodeInfo?): Snapshot? {
+    private fun currentSnapshot(root: AccessibilityNodeInfo, active: Target, scope: ContentScope?): Snapshot? {
         val page = contentRoot(root, active)
-        if (article == null) return snapshot(page, active)
-        val currentArticle = findArticle(page, active)?.takeIf { it == article } ?: return null
-        return snapshot(currentArticle, active)
+        if (scope == null) return snapshot(page, active)
+        val currentScope = if (scope.nativeScrollRegion) scrollable(page) else findArticle(page, active)
+        return currentScope?.takeIf { it == scope.node }?.let { snapshot(it, active) }
     }
 
     private fun findArticle(page: AccessibilityNodeInfo, active: Target): AccessibilityNodeInfo? {
@@ -362,6 +365,7 @@ internal class ArticleCapture(
     }
 
     private companion object {
+        val BROWSER_PACKAGES = setOf("com.android.chrome", "org.mozilla.firefox")
         val PAGE_CHROME = setOf("navigation", "banner", "contentinfo", "footer", "toolbar", "complementary")
         val FORWARD = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD
         val BACKWARD = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD
