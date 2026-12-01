@@ -1,0 +1,48 @@
+package com.readtome.app.service
+
+import android.os.SystemClock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import net.dankito.readability4j.Readability4J
+import org.jsoup.Jsoup
+import java.io.IOException
+import java.net.URI
+
+private const val ARTICLE_BLOCKS = "p, h1, h2, h3, h4, h5, h6, li, blockquote, pre"
+
+internal suspend fun capturePublicUrl(input: String): ArticleResult = withContext(Dispatchers.IO) {
+    val started = SystemClock.elapsedRealtime()
+    fun result(blocks: List<String>, coverage: Coverage, reason: String) =
+        ArticleResult(blocks, coverage, ArticleRoute.URL, reason, SystemClock.elapsedRealtime() - started)
+    val url = runCatching { URI(input.trim()) }.getOrNull()
+    if (url?.scheme?.lowercase() !in setOf("http", "https") || url?.host.isNullOrBlank() || url?.userInfo != null) {
+        return@withContext result(emptyList(), Coverage.UNSUPPORTED, "Enter a public HTTP or HTTPS article URL.")
+    }
+    try {
+        val fetched = Jsoup.connect(url.toString()).timeout(10_000).maxBodySize(2_000_000).get()
+        val source = fetched.selectFirst("main article, article, [role=article]")
+            ?: Readability4J(fetched.location(), fetched.html()).parse().articleContent
+            ?: return@withContext result(emptyList(), Coverage.UNSUPPORTED, "The response has no readable article body.")
+        source.select("nav, footer, aside, [role=navigation], [role=contentinfo], .mw-editsection, sup.reference").remove()
+        val articleBlocks = source.select(ARTICLE_BLOCKS).mapNotNull { node ->
+            val block = node.clone()
+            for (nested in block.select(ARTICLE_BLOCKS)) {
+                if (nested !== block) nested.remove()
+            }
+            block.text().takeIf(String::isNotBlank)
+        }
+        val blocks = articleBlocks.flatMap(ArticleText::blocks)
+        if (!ArticleText.hasBody(blocks)) {
+            return@withContext result(emptyList(), Coverage.UNSUPPORTED, "The page contains no usable article paragraphs.")
+        }
+        val ending = articleBlocks.lastOrNull()?.let(ArticleText::end) == true
+        result(
+            blocks, if (ending) Coverage.COMPLETE else Coverage.PARTIAL,
+            if (ending) "The downloaded article exposed its ending." else "Downloaded HTML has no verified article ending."
+        )
+    } catch (_: IOException) {
+        result(emptyList(), Coverage.UNSUPPORTED, "The public page could not be retrieved.")
+    } catch (_: IllegalArgumentException) {
+        result(emptyList(), Coverage.UNSUPPORTED, "The public page could not be parsed.")
+    }
+}

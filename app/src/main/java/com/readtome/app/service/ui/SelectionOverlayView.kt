@@ -29,6 +29,7 @@ import kotlin.math.min
 class SelectionOverlayView(
     context: Context,
     private val onAreaSelected: (Rect) -> Unit,
+    private val onArticleRequested: () -> Unit,
     private val onDismiss: () -> Unit
 ) : View(context) {
 
@@ -278,7 +279,7 @@ class SelectionOverlayView(
         // Desenha o Botão Principal "Ouvir Agora"
         canvas.drawRoundRect(btnPlayRect, 30f, 30f, buttonPlayPaint)
         canvas.drawRoundRect(btnPlayRect, 30f, 30f, pillBorderPaint)
-        val playText = if (isCustomSelection) "▶ Read Selection" else "▶ Read Screen"
+        val playText = if (isCustomSelection) "▶ Read Selection" else "Extract article"
         canvas.drawText(playText, btnPlayRect.centerX(), btnPlayRect.centerY() + 14f, buttonTextPaint)
     }
 
@@ -395,6 +396,10 @@ class SelectionOverlayView(
     private fun triggerSelection() {
         if (hasTriggered) return
         hasTriggered = true
+        if (!isCustomSelection) {
+            onArticleRequested()
+            return
+        }
 
         val finalRect = Rect(
             selectionRect.left.toInt(),

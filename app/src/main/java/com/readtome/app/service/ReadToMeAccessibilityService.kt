@@ -15,18 +15,26 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import com.readtome.app.BuildConfig
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.readtome.app.ReadToMeApp
 import com.readtome.app.data.ai.GeminiTextProcessor
 import com.readtome.app.service.ui.FloatingBubbleView
+import com.readtome.app.service.ui.ArticlePreview
 import com.readtome.app.service.ui.SelectionOverlayView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.coroutines.resume
 
 /**
  * Serviço central do ReadToMe:
@@ -48,6 +56,9 @@ class ReadToMeAccessibilityService : AccessibilityService() {
     private var selectionOverlayView: SelectionOverlayView? = null
     private var isProcessingSelection = false
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val articleCapture by lazy { ArticleCapture(this, ::readArticleWindowOcr) }
+    private var articleJob: Job? = null
+    private var articlePreview: ArticlePreview? = null
 
     private val textRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -81,7 +92,7 @@ class ReadToMeAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Monitoramento de eventos de janela
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) articleCapture.onScrolled(event)
     }
 
     override fun onInterrupt() {
@@ -101,6 +112,7 @@ class ReadToMeAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         instance = null
         serviceScope.cancel()
+        closeArticlePreview()
         removeFloatingBubble()
         closeSelectionOverlay()
         textRecognizer.close()
@@ -166,6 +178,11 @@ class ReadToMeAccessibilityService : AccessibilityService() {
 
     private fun openSelectionOverlay() {
         try {
+            if (articleJob?.isActive == true) {
+                articleJob?.cancel()
+                return
+            }
+            if (articlePreview != null) return
             if (selectionOverlayView != null) return
 
             floatingBubbleView?.visibility = View.INVISIBLE
@@ -175,6 +192,7 @@ class ReadToMeAccessibilityService : AccessibilityService() {
                 onAreaSelected = { rect ->
                     handleSelection(rect)
                 },
+                onArticleRequested = ::extractArticle,
                 onDismiss = {
                     closeSelectionOverlay()
                 }
@@ -186,6 +204,101 @@ class ReadToMeAccessibilityService : AccessibilityService() {
             floatingBubbleView?.visibility = View.VISIBLE
             isProcessingSelection = false
         }
+    }
+
+    private fun extractArticle() {
+        if (isProcessingSelection || articleJob?.isActive == true) return
+        val request = filesDir.resolve("codex-article-benchmark.request")
+        val nonce = if (BuildConfig.DEBUG && request.isFile) request.readText() else ""
+        val report = BuildConfig.DEBUG && request.delete() && isSyntheticBenchmark(nonce)
+        closeSelectionOverlay()
+        articleJob = serviceScope.launch {
+            if (report) filesDir.resolve("codex-article-result.json").delete()
+            val result = articleCapture.capture()
+            if (report) {
+                val json = JSONObject()
+                    .put("coverage", result.coverage.name)
+                    .put("route", result.route.name)
+                    .put("reason", result.reason)
+                    .put("elapsed_ms", result.elapsedMs)
+                    .put("scroll_actions", result.scrollActions)
+                    .put("blocks", JSONArray(result.blocks))
+                filesDir.resolve("codex-article-result.json").writeText(json.toString())
+            }
+            showArticlePreview(result)
+        }
+    }
+
+    private fun isSyntheticBenchmark(nonce: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val packageName = root.packageName?.toString()
+        if (packageName == "dev.codex.articlefixture") return true
+        if (packageName != "com.android.chrome" && packageName != "org.mozilla.firefox") return false
+        if (!nonce.matches(Regex("[a-f0-9]{32}"))) return false
+        val marker = "Article benchmark $nonce"
+        fun containsMarker(node: AccessibilityNodeInfo): Boolean {
+            if (node.text?.toString() == marker || node.contentDescription?.toString() == marker) return true
+            for (index in 0 until node.childCount) {
+                if (node.getChild(index)?.let(::containsMarker) == true) return true
+            }
+            return false
+        }
+        return containsMarker(root)
+    }
+
+    private fun showArticlePreview(result: ArticleResult) {
+        val preview = ArticlePreview(this, ::closeArticlePreview) { url ->
+            serviceScope.launch {
+                val view = articlePreview ?: return@launch
+                val fetched = capturePublicUrl(url)
+                if (articlePreview === view) view.show(fetched)
+            }
+        }
+        floatingBubbleView?.visibility = View.INVISIBLE
+        try {
+            windowManager.addView(preview, preview.windowParams)
+            articlePreview = preview
+            preview.show(result)
+        } catch (_: WindowManager.BadTokenException) {
+            floatingBubbleView?.visibility = View.VISIBLE
+        }
+    }
+
+    private fun closeArticlePreview() {
+        articlePreview?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
+        articlePreview = null
+        floatingBubbleView?.visibility = View.VISIBLE
+    }
+
+    private suspend fun readArticleWindowOcr(windowId: Int): List<String> {
+        if (Build.VERSION.SDK_INT < 34) return emptyList()
+        return withTimeoutOrNull(3500) {
+            suspendCancellableCoroutine { continuation ->
+                takeScreenshotOfWindow(windowId, ContextCompat.getMainExecutor(this@ReadToMeAccessibilityService), object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        val bitmap = result.hardwareBuffer.use { buffer ->
+                            Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
+                        }
+                        if (bitmap == null || !continuation.isActive) {
+                            bitmap?.recycle()
+                            if (continuation.isActive) continuation.resume(emptyList())
+                            return
+                        }
+                        textRecognizer.process(InputImage.fromBitmap(bitmap, 0))
+                            .addOnCompleteListener { task ->
+                                bitmap.recycle()
+                                if (continuation.isActive) {
+                                    continuation.resume(if (task.isSuccessful) task.result.textBlocks.map { it.text } else emptyList())
+                                }
+                            }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        if (continuation.isActive) continuation.resume(emptyList())
+                    }
+                })
+            }
+        }.orEmpty()
     }
 
     private fun closeSelectionOverlay() {
