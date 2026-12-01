@@ -1,0 +1,13 @@
+# Browser article capture
+
+The extension reads the active HTTP or HTTPS tab after you open it. Choose **Share to ReadToMe**, then choose **ReadToMe** in the browser's share sheet. If the popup cannot open the share sheet, it offers the same action from a button in the tab. The Android app opens a preview with the source, ordered blocks, and coverage. Capture and playback can be triggered independently.
+
+The extension uses `activeTab`, with no persistent site access. It shares plain text through the local share sheet and strips query strings and fragments from the reported URL. It reports Partial when it cannot verify the ending. Site-specific layouts and delayed content can prevent complete extraction.
+
+## Test in Firefox for Android
+
+1. Install the matching ReadToMe debug APK.
+2. Use Mozilla's documented [temporary Android extension installation](https://www.extensionworkshop.com/documentation/develop/developing-extensions-for-firefox-for-android/) with `web-ext run --target firefox-android --firefox-apk org.mozilla.firefox` from this folder. The manifest requires Firefox for Android 142 or later.
+3. Open a public article and run the extension. Check the text and coverage in ReadToMe before running another capture.
+
+This source folder can be checked with `web-ext lint`. A signed, persistent extension installation follows Mozilla's distribution process.

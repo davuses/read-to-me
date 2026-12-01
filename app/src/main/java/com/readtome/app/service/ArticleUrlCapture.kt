@@ -20,10 +20,15 @@ internal suspend fun capturePublicUrl(input: String): ArticleResult = withContex
     }
     try {
         val fetched = Jsoup.connect(url.toString()).timeout(10_000).maxBodySize(2_000_000).get()
-        val source = fetched.selectFirst("main article, article, [role=article]")
+        val article = fetched.select("main article, article, [role=article]").singleOrNull()
+        val source = article?.select("[itemprop=articleBody], .entry-content")?.singleOrNull()
+            ?: article
             ?: Readability4J(fetched.location(), fetched.html()).parse().articleContent
             ?: return@withContext result(emptyList(), Coverage.UNSUPPORTED, "The response has no readable article body.")
-        source.select("nav, footer, aside, [role=navigation], [role=contentinfo], .mw-editsection, sup.reference").remove()
+        source.select(
+            "nav, footer, aside, figure, figcaption, form, button, [hidden], [aria-hidden=true], " +
+                "[role=navigation], [role=contentinfo], [role=complementary], .mw-editsection, sup.reference"
+        ).remove()
         val articleBlocks = source.select(ARTICLE_BLOCKS).mapNotNull { node ->
             val block = node.clone()
             for (nested in block.select(ARTICLE_BLOCKS)) {

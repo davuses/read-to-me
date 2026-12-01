@@ -28,6 +28,16 @@ final class WindowStitch {
         return new ArrayList<>(paragraphs);
     }
 
+    boolean isAtPreviousViewport(List<Block> current, int tolerance) {
+        if (current.size() != previous.size() || current.isEmpty()) return false;
+        for (int i = 0; i < current.size(); i++) {
+            Block expected = previous.get(i);
+            Block actual = current.get(i);
+            if (!expected.text.equals(actual.text) || Math.abs(expected.top - actual.top) > tolerance) return false;
+        }
+        return true;
+    }
+
     Advance accept(List<Block> next, int scrollDelta, int tolerance) {
         List<Integer> matches = new ArrayList<>();
         List<Integer> located = new ArrayList<>();

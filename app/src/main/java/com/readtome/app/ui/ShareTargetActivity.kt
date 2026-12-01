@@ -2,6 +2,7 @@ package com.readtome.app.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,11 +50,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.readtome.app.BuildConfig
 import com.readtome.app.ReadToMeApp
 import com.readtome.app.data.ai.GeminiTextProcessor
 import com.readtome.app.data.web.ExtractedArticle
 import com.readtome.app.data.web.WebArticleExtractor
+import com.readtome.app.service.capturePublicUrl
+import com.readtome.app.service.parseBrowserArticle
+import com.readtome.app.service.ui.ArticlePreview
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.security.MessageDigest
 
 /**
  * Activity para processar textos e links compartilhados pelo Android Share Sheet.
@@ -65,6 +73,7 @@ class ShareTargetActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         handleIncomingIntent(intent)
 
         setContent {
@@ -75,10 +84,23 @@ class ShareTargetActivity : ComponentActivity() {
                 ) {
                     val text = sharedTextState.value
                     if (text != null) {
-                        ShareReaderDialog(
-                            rawSharedText = text,
-                            onDismiss = { finish() }
-                        )
+                        val imported = remember(text) { parseBrowserArticle(text) }
+                        if (imported == null) {
+                            ShareReaderDialog(rawSharedText = text, onDismiss = ::finish)
+                        } else {
+                            val scope = rememberCoroutineScope()
+                            AndroidView(
+                                modifier = Modifier.fillMaxSize(),
+                                factory = { context ->
+                                    lateinit var preview: ArticlePreview
+                                    preview = ArticlePreview(context, ::finish) { url ->
+                                        scope.launch { preview.show(capturePublicUrl(url)) }
+                                    }
+                                    preview
+                                },
+                                update = { it.show(imported) }
+                            )
+                        }
                     } else {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -102,8 +124,9 @@ class ShareTargetActivity : ComponentActivity() {
         if (intent == null) return
 
         if (Intent.ACTION_SEND == intent.action) {
-            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-                ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                ?: intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()
+            recordBrowserHandoff(text)
 
             if (!text.isNullOrBlank()) {
                 sharedTextState.value = text
@@ -130,6 +153,19 @@ class ShareTargetActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun recordBrowserHandoff(text: String?) {
+        if (!BuildConfig.DEBUG || !filesDir.resolve("codex-browser-handoff.request").delete()) return
+        val result = text?.let(::parseBrowserArticle)
+        val evidence = JSONObject().put("text_received", !text.isNullOrBlank()).put("browser_envelope", result != null)
+        if (result?.sourceUrl == "http://127.0.0.1:8765/s.html") {
+            val digest = MessageDigest.getInstance("SHA-256").digest(result.text.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            evidence.put("coverage", result.coverage.name).put("route", result.route.name)
+                .put("blocks", result.blocks.size).put("synthetic_text_sha256", digest)
+        }
+        filesDir.resolve("codex-browser-handoff.json").writeText(evidence.toString())
     }
 }
 

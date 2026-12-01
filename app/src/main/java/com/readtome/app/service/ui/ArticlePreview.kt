@@ -77,7 +77,9 @@ internal class ArticlePreview(
 
     fun show(result: ArticleResult) {
         summary.text = result.coverage.name.lowercase().replaceFirstChar(Char::uppercase) + " · " + result.route.name
-        detail.text = result.reason + "\n" + result.blocks.size + " blocks · " + result.elapsedMs + " ms"
+        detail.text = listOfNotNull(
+            result.title, result.sourceUrl, result.reason, "${result.blocks.size} blocks · ${result.elapsedMs} ms"
+        ).joinToString("\n")
         text.text = result.text
         fetch.isEnabled = true
     }
