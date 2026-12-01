@@ -277,7 +277,7 @@ class ReadToMeAccessibilityService : AccessibilityService() {
         floatingBubbleView?.visibility = View.VISIBLE
     }
 
-    private suspend fun readArticleWindowOcr(windowId: Int): List<String> {
+    private suspend fun readArticleWindowOcr(windowId: Int): List<OcrLine> {
         if (Build.VERSION.SDK_INT < 34) return emptyList()
         return withTimeoutOrNull(3500) {
             suspendCancellableCoroutine { continuation ->
@@ -291,11 +291,19 @@ class ReadToMeAccessibilityService : AccessibilityService() {
                             if (continuation.isActive) continuation.resume(emptyList())
                             return
                         }
+                        val bitmapHeight = bitmap.height
                         textRecognizer.process(InputImage.fromBitmap(bitmap, 0))
                             .addOnCompleteListener { task ->
                                 bitmap.recycle()
                                 if (continuation.isActive) {
-                                    continuation.resume(if (task.isSuccessful) task.result.textBlocks.map { it.text } else emptyList())
+                                    val lines = if (task.isSuccessful) task.result.textBlocks.flatMap { block ->
+                                        block.lines.mapNotNull { line ->
+                                            val bounds = line.boundingBox ?: return@mapNotNull null
+                                            if (bounds.top <= 1 || bounds.bottom >= bitmapHeight - 1) return@mapNotNull null
+                                            ArticleText.blocks(line.text).singleOrNull()?.let { OcrLine(it, bounds.top) }
+                                        }
+                                    }.sortedBy(OcrLine::top) else emptyList()
+                                    continuation.resume(lines)
                                 }
                             }
                     }

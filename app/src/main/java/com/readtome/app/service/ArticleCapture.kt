@@ -16,7 +16,7 @@ import kotlin.math.abs
 
 internal class ArticleCapture(
     private val service: AccessibilityService,
-    private val readWindowOcr: suspend (Int) -> List<String>
+    private val readWindowOcr: suspend (Int) -> List<OcrLine>
 ) {
     private data class Target(val window: Int, val owner: String)
     private data class ContentScope(val node: AccessibilityNodeInfo, val nativeScrollRegion: Boolean)
@@ -67,25 +67,61 @@ internal class ArticleCapture(
             val first = scoped ?: snapshot(page, active)
             val tree = captureTree(active, page, first, scope.takeIf { scoped != null })
             val normalized = if (tree.coverage == Coverage.UNSUPPORTED && !first.sensitive && root(active) != null) {
-                val blocks = readWindowOcr(active.window).flatMap {
-                    ArticleText.blocks(it.replace(Regex("[\\r\\n]+"), " "))
-                }
-                val sameWindow = root(active) != null
-                ArticleResult(
-                    if (sameWindow) blocks else emptyList(),
-                    if (sameWindow && ArticleText.hasBody(blocks)) Coverage.PARTIAL else Coverage.UNSUPPORTED,
-                    ArticleRoute.OCR,
-                    when {
-                        !sameWindow -> "The article window changed during OCR."
-                        ArticleText.hasBody(blocks) -> "OCR captured one viewport. The rest of the article is unverified."
-                        else -> "This window exposed no usable article text."
-                    }
-                )
+                captureOcr(active)
             } else tree
             return normalized.copy(elapsedMs = SystemClock.elapsedRealtime() - start)
         } finally {
             target = null
         }
+    }
+
+    private suspend fun captureOcr(active: Target): ArticleResult {
+        fun unsupported(reason: String) = ArticleResult(emptyList(), Coverage.UNSUPPORTED, ArticleRoute.OCR, reason)
+        val first = root(active) ?: return unsupported("The foreground window changed.")
+        if (isUnsafeForOcr(first, active)) return unsupported("The foreground window contains a sensitive field.")
+        val initial = readWindowOcr(active.window)
+        val current = root(active) ?: return unsupported("The foreground window changed during OCR.")
+        if (isUnsafeForOcr(current, active)) return unsupported("The foreground window contains a sensitive field.")
+        if (!ArticleText.hasBody(initial.map(OcrLine::text))) return unsupported("This window exposed no usable article text.")
+
+        val stitch = OcrArticleStitch(initial)
+        val tolerance = (8 * service.resources.displayMetrics.density).toInt()
+        var attempts = 0
+        var reason = "OCR captured one viewport. The rest of the article is unverified."
+        while (attempts < 10) {
+            val before = root(active) ?: break
+            if (isUnsafeForOcr(before, active)) break
+            val pane = scrollable(contentRoot(before, active)) ?: break
+            if (!hasAction(pane, FORWARD)) break
+            scrollDelta = 0
+            attempts++
+            if (!swipe(pane, forward = true, fraction = .32f)) break
+            delay(350)
+            val next = root(active) ?: break
+            if (isUnsafeForOcr(next, active)) break
+            val recognized = readWindowOcr(active.window)
+            val after = root(active) ?: break
+            if (isUnsafeForOcr(after, active)) break
+            when (stitch.append(recognized, scrollDelta, tolerance)) {
+                OcrArticleStitch.Advance.APPENDED -> reason = "OCR joined overlapping viewports. The article ending is unverified."
+                OcrArticleStitch.Advance.UNCHANGED -> break
+                OcrArticleStitch.Advance.UNVERIFIED -> {
+                    reason = "OCR could not verify the overlap between viewports."
+                    break
+                }
+            }
+        }
+        if (root(active) == null) reason = "The foreground window changed during OCR."
+        if (scrollDisplacement > 0 && root(active) != null) restore(active, scrollDisplacement)
+        return ArticleResult(stitch.paragraphs(), Coverage.PARTIAL, ArticleRoute.OCR, reason, scrollActions = attempts)
+    }
+
+    private fun isUnsafeForOcr(root: AccessibilityNodeInfo, active: Target): Boolean =
+        containsSensitiveField(root) || snapshot(contentRoot(root, active), active).sensitive
+
+    private fun containsSensitiveField(node: AccessibilityNodeInfo): Boolean {
+        if (node.isPassword || (Build.VERSION.SDK_INT >= 34 && node.isAccessibilityDataSensitive)) return true
+        return (0 until node.childCount).any { node.getChild(it)?.let(::containsSensitiveField) == true }
     }
 
     private suspend fun captureTree(
@@ -333,13 +369,18 @@ internal class ArticleCapture(
         return null
     }
 
-    private suspend fun swipe(node: AccessibilityNodeInfo, forward: Boolean, limitPx: Int = Int.MAX_VALUE): Boolean {
+    private suspend fun swipe(
+        node: AccessibilityNodeInfo,
+        forward: Boolean,
+        limitPx: Int = Int.MAX_VALUE,
+        fraction: Float = .49f
+    ): Boolean {
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
         if (bounds.height() < 80 || bounds.width() < 80) return false
         val x = bounds.exactCenterX()
         val low = bounds.top + bounds.height() * .27f
-        val distance = minOf(bounds.height() * .49f, limitPx.toFloat())
+        val distance = minOf(bounds.height() * fraction, limitPx.toFloat())
         val path = Path().apply {
             moveTo(x, if (forward) low + distance else low)
             lineTo(x, if (forward) low else low + distance)
