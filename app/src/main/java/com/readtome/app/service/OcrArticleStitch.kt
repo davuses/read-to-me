@@ -18,7 +18,10 @@ internal class OcrArticleStitch(initial: List<OcrLine>) {
             }
         ) return Advance.UNCHANGED
 
-        if (scrollDelta > 0) return appendMeasured(next, scrollDelta, tolerance)
+        if (scrollDelta > 0) {
+            val measured = appendAligned(next, scrollDelta, tolerance, minimumAnchors = 2)
+            if (measured != Advance.UNVERIFIED) return measured
+        }
 
         val overlaps = (2..minOf(previous.size, next.size - 1)).filter { length ->
             val start = previous.size - length
@@ -31,22 +34,31 @@ internal class OcrArticleStitch(initial: List<OcrLine>) {
                         abs(old.top - current.top - displacement) <= tolerance
                 }
         }
-        val overlap = overlaps.singleOrNull() ?: return Advance.UNVERIFIED
-        val lastOverlap = next[overlap - 1]
-        val shift = lines.last().top - lastOverlap.top
-        lines.addAll(next.drop(overlap).map { it.copy(top = it.top + shift) })
-        previous = next
-        return Advance.APPENDED
+        if (scrollDelta == 0 && overlaps.size == 1) {
+            val lastOverlap = next[overlaps.single() - 1]
+            return appendAligned(next, previous.last().top - lastOverlap.top, tolerance, minimumAnchors = 2)
+        }
+
+        // Some accessibility containers coalesce or omit scroll distances. Accept a visual offset
+        // only when several matching rows independently agree on one forward displacement.
+        val offsets = previous.flatMap { old ->
+            next.filter { it.text == old.text }.map { old.top - it.top }.filter { it > tolerance }
+        }
+        val candidates = offsets.distinct().filter { offset ->
+            offsets.count { abs(it - offset) <= tolerance } >= 4
+        }.sorted()
+        if (candidates.isEmpty() || candidates.last() - candidates.first() > tolerance * 2) return Advance.UNVERIFIED
+        return appendAligned(next, candidates[candidates.size / 2], tolerance, minimumAnchors = 4)
     }
 
-    private fun appendMeasured(next: List<OcrLine>, delta: Int, tolerance: Int): Advance {
+    private fun appendAligned(next: List<OcrLine>, delta: Int, tolerance: Int, minimumAnchors: Int): Advance {
         // Verify the scroll event with text anchors. OCR can spell the same line differently in two frames.
         val matched = previous.mapNotNull { old ->
             next.singleOrNull { current -> abs(old.top - current.top - delta) <= tolerance }
                 ?.let { old to it }
         }
         val anchors = matched.filter { (old, current) -> old.text == current.text }
-        if (anchors.size < 2 || anchors.size * 3 < matched.size * 2) return Advance.UNVERIFIED
+        if (anchors.size < minimumAnchors || anchors.size * 3 < matched.size * 2) return Advance.UNVERIFIED
         val advances = anchors.map { (old, current) -> old.top - current.top }.sorted()
         val advance = advances[advances.size / 2]
         if (advance <= tolerance) return Advance.UNVERIFIED
