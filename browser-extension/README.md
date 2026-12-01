@@ -4,6 +4,8 @@ The extension reads the active HTTP or HTTPS tab after you open it. Choose **Sha
 
 The extension uses `activeTab`, with no persistent site access. It shares plain text through the local share sheet and strips query strings and fragments from the reported URL. It reports Partial when it cannot verify the ending. Site-specific layouts and delayed content can prevent complete extraction.
 
+For a public page in a browser without the extension, share the link to ReadToMe and choose **Preview extracted article**. This fetches the publisher's public HTML, so it cannot use your browser's signed-in session or execute the page's JavaScript.
+
 ## Test in Firefox for Android
 
 1. Install the matching ReadToMe debug APK.

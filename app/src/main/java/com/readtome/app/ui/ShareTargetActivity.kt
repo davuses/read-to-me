@@ -56,6 +56,7 @@ import com.readtome.app.ReadToMeApp
 import com.readtome.app.data.ai.GeminiTextProcessor
 import com.readtome.app.data.web.ExtractedArticle
 import com.readtome.app.data.web.WebArticleExtractor
+import com.readtome.app.service.ArticleResult
 import com.readtome.app.service.capturePublicUrl
 import com.readtome.app.service.parseBrowserArticle
 import com.readtome.app.service.ui.ArticlePreview
@@ -85,8 +86,10 @@ class ShareTargetActivity : ComponentActivity() {
                     val text = sharedTextState.value
                     if (text != null) {
                         val imported = remember(text) { parseBrowserArticle(text) }
-                        if (imported == null) {
-                            ShareReaderDialog(rawSharedText = text, onDismiss = ::finish)
+                        var publicPreview by remember(text) { mutableStateOf<ArticleResult?>(null) }
+                        val preview = imported ?: publicPreview
+                        if (preview == null) {
+                            ShareReaderDialog(rawSharedText = text, onDismiss = ::finish) { publicPreview = it }
                         } else {
                             val scope = rememberCoroutineScope()
                             AndroidView(
@@ -98,7 +101,7 @@ class ShareTargetActivity : ComponentActivity() {
                                     }
                                     preview
                                 },
-                                update = { it.show(imported) }
+                                update = { it.show(preview) }
                             )
                         }
                     } else {
@@ -170,19 +173,20 @@ class ShareTargetActivity : ComponentActivity() {
 }
 
 @Composable
-fun ShareReaderDialog(
+private fun ShareReaderDialog(
     rawSharedText: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onPreview: (ArticleResult) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val detectedUrl = remember(rawSharedText) { WebArticleExtractor.findUrlInText(rawSharedText) }
     var isLoading by remember { mutableStateOf(true) }
+    var previewLoading by remember { mutableStateOf(false) }
     var article by remember { mutableStateOf<ExtractedArticle?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSummarizing by remember { mutableStateOf(false) }
 
     LaunchedEffect(rawSharedText) {
-        val detectedUrl = WebArticleExtractor.findUrlInText(rawSharedText)
-
         if (detectedUrl != null) {
             val result = WebArticleExtractor.extractArticle(detectedUrl)
             result.onSuccess { extracted ->
@@ -240,6 +244,18 @@ fun ShareReaderDialog(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
+
+                if (detectedUrl != null) {
+                    OutlinedButton(
+                        enabled = !previewLoading,
+                        onClick = {
+                            previewLoading = true
+                            scope.launch { onPreview(capturePublicUrl(detectedUrl)) }
+                        }
+                    ) {
+                        Text(if (previewLoading) "Opening article preview…" else "Preview extracted article")
+                    }
+                }
 
                 if (isLoading) {
                     Column(
