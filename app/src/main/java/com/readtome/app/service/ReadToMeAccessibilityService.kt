@@ -214,6 +214,7 @@ class ReadToMeAccessibilityService : AccessibilityService() {
         closeSelectionOverlay()
         articleJob = serviceScope.launch {
             if (report) filesDir.resolve("codex-article-result.json").delete()
+            val originalUrl = visibleBrowserArticleUrl(rootInActiveWindow)
             val result = articleCapture.capture()
             if (report) {
                 val json = JSONObject()
@@ -232,7 +233,10 @@ class ReadToMeAccessibilityService : AccessibilityService() {
                 }
                 filesDir.resolve("codex-article-result.json").writeText(json.toString())
             }
-            showArticlePreview(result)
+            val suggestedUrl = originalUrl?.takeIf {
+                result.coverage != Coverage.COMPLETE && it == visibleBrowserArticleUrl(rootInActiveWindow)
+            }
+            showArticlePreview(result, suggestedUrl)
         }
     }
 
@@ -253,12 +257,19 @@ class ReadToMeAccessibilityService : AccessibilityService() {
         return containsMarker(root)
     }
 
-    private fun showArticlePreview(result: ArticleResult) {
+    private fun showArticlePreview(result: ArticleResult, suggestedUrl: String?) {
+        var visibleResult = result
         val preview = ArticlePreview(this, ::closeArticlePreview) { url ->
             serviceScope.launch {
                 val view = articlePreview ?: return@launch
                 val fetched = capturePublicUrl(url)
-                if (articlePreview === view) view.show(fetched)
+                if (articlePreview !== view) return@launch
+                if (fetched.coverage != Coverage.COMPLETE && visibleResult.blocks.isNotEmpty()) {
+                    view.showFetchFailure(visibleResult, fetched.reason)
+                } else {
+                    visibleResult = fetched
+                    view.show(fetched)
+                }
             }
         }
         floatingBubbleView?.visibility = View.INVISIBLE
@@ -266,6 +277,7 @@ class ReadToMeAccessibilityService : AccessibilityService() {
             windowManager.addView(preview, preview.windowParams)
             articlePreview = preview
             preview.show(result)
+            suggestedUrl?.let(preview::suggestPublicUrl)
         } catch (_: WindowManager.BadTokenException) {
             floatingBubbleView?.visibility = View.VISIBLE
         }

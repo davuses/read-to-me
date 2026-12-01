@@ -32,6 +32,14 @@ internal class ArticlePreview(
     private val detail = TextView(context)
     private val text = TextView(context)
     private val fetch = Button(context).apply { this.text = "Fetch" }
+    private val urlRow = LinearLayout(context).apply { visibility = View.GONE }
+    private val field = EditText(context).apply {
+        hint = "Public article URL"
+        setTextColor(Color.WHITE)
+        setHintTextColor(Color.LTGRAY)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        maxLines = 1
+    }
 
     init {
         orientation = VERTICAL
@@ -51,14 +59,6 @@ internal class ArticlePreview(
         addView(detail)
         addView(ScrollView(context).apply { addView(text) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val urlRow = LinearLayout(context).apply { visibility = View.GONE }
-        val field = EditText(context).apply {
-            hint = "Public article URL"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.LTGRAY)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            maxLines = 1
-        }
         urlRow.addView(field, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         urlRow.addView(fetch)
         fetch.setOnClickListener {
@@ -73,6 +73,16 @@ internal class ArticlePreview(
             this.text = "Use a public URL"
             setOnClickListener { urlRow.visibility = if (urlRow.isShown) View.GONE else View.VISIBLE }
         })
+    }
+
+    fun suggestPublicUrl(url: String) {
+        field.setText(url)
+        urlRow.visibility = View.VISIBLE
+    }
+
+    fun showFetchFailure(result: ArticleResult, reason: String) {
+        show(result)
+        detail.append("\n$reason")
     }
 
     fun show(result: ArticleResult) {
