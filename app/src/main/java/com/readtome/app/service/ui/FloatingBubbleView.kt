@@ -45,7 +45,7 @@ class FloatingBubbleView(
     }
 
     private val compactSize = dpToPx(58)
-    private val expandedWidth = dpToPx(250)
+    private val expandedWidth = dpToPx(282)
 
     val layoutParams = WindowManager.LayoutParams().apply {
         type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
@@ -72,6 +72,7 @@ class FloatingBubbleView(
     private val idleIcon: ImageView
     private val playerLayout: LinearLayout
     private val playPauseBtn: ImageView
+    private val nextBtn: ImageView
     private val stopBtn: ImageView
     private val speedBtn: TextView
     private val closeBtn: ImageView
@@ -123,7 +124,7 @@ class FloatingBubbleView(
             setOnClickListener {
                 Log.d(TAG, "Clique no botão Play/Pause do MiniPlayer")
                 val state = ttsEngine.playbackState.value
-                if (state is PlaybackState.Playing) {
+                if (state is PlaybackState.Playing || state is PlaybackState.Buffering) {
                     ttsEngine.pause()
                 } else if (state is PlaybackState.Paused) {
                     ttsEngine.resume()
@@ -146,15 +147,27 @@ class FloatingBubbleView(
             val p = dpToPx(8)
             setPadding(p, p, p, p)
             setOnClickListener {
-                Log.d(TAG, "Clique no botão Stop do MiniPlayer")
-                ttsEngine.stop()
-                setMiniPlayerVisible(false)
+                if (ttsEngine.supportsSentenceNavigation) ttsEngine.previousSentence()
+                else {
+                    ttsEngine.stop()
+                    setMiniPlayerVisible(false)
+                }
             }
         }
         val stopParams = LinearLayout.LayoutParams(dpToPx(40), dpToPx(40)).apply {
             marginStart = dpToPx(8)
         }
         playerLayout.addView(stopBtn, stopParams)
+
+        nextBtn = ImageView(context).apply {
+            setImageResource(android.R.drawable.ic_media_next)
+            setColorFilter(Color.WHITE)
+            contentDescription = "Next sentence"
+            isFocusable = true
+            visibility = View.GONE
+            setOnClickListener { ttsEngine.nextSentence() }
+        }
+        playerLayout.addView(nextBtn, LinearLayout.LayoutParams(dpToPx(40), dpToPx(40)))
 
         // Botão de Velocidade (1.0x / 1.5x / 2.0x)
         speedBtn = TextView(context).apply {
@@ -219,6 +232,10 @@ class FloatingBubbleView(
      */
     fun updatePlaybackState(state: PlaybackState) {
         post {
+            val canNavigate = ttsEngine.supportsSentenceNavigation
+            nextBtn.visibility = if (canNavigate) View.VISIBLE else View.GONE
+            stopBtn.contentDescription = if (canNavigate) "Previous sentence" else "Stop playback"
+            stopBtn.setImageResource(if (canNavigate) android.R.drawable.ic_media_previous else android.R.drawable.ic_menu_close_clear_cancel)
             when (state) {
                 is PlaybackState.Playing -> {
                     setMiniPlayerVisible(true)

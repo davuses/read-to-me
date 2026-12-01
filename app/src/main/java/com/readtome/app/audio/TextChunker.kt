@@ -19,12 +19,15 @@ object TextChunker {
      * @param text Texto de entrada (OCR ou Artigo Web)
      * @param maxChunkLength Tamanho máximo aproximado para evitar timeouts em engines de áudio
      */
-    fun splitIntoSentences(text: String, maxChunkLength: Int = 300): List<String> {
+    fun splitIntoSentences(text: String, maxChunkLength: Int = 300): List<String> =
+        sentenceChunks(text, maxChunkLength).flatten()
+
+    internal fun sentenceChunks(text: String, maxChunkLength: Int): List<List<String>> {
         val sanitized = text.replace("\r\n", "\n").replace('\r', '\n').trim()
         if (sanitized.isEmpty()) return emptyList()
 
         val paragraphs = PARAGRAPH_SPLIT.split(sanitized)
-        val result = mutableListOf<String>()
+        val result = mutableListOf<List<String>>()
 
         for (para in paragraphs) {
             val trimmedPara = CLEANUP_WHITESPACE.matcher(para.trim()).replaceAll(" ")
@@ -36,15 +39,15 @@ object TextChunker {
                 if (cleanSentence.isBlank()) continue
 
                 if (cleanSentence.length <= maxChunkLength) {
-                    result.add(cleanSentence)
+                    result.add(listOf(cleanSentence))
                 } else {
                     val subChunks = splitLongSentence(cleanSentence, maxChunkLength)
-                    result.addAll(subChunks)
+                    result.add(subChunks)
                 }
             }
         }
 
-        return if (result.isEmpty()) listOf(sanitized) else result
+        return if (result.isEmpty()) listOf(listOf(sanitized)) else result
     }
 
     private fun splitLongSentence(longSentence: String, maxChunkLength: Int): List<String> {

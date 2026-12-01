@@ -21,7 +21,8 @@ class SpeechManager(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val nativeEngine = AndroidNativeTtsEngine(context, preferences)
-    val elevenLabsEngine = ElevenLabsTtsEngine(context, preferences)
+    private val elevenLabsEngine = HttpTtsEngine(context, preferences, HttpSpeechProvider.ELEVEN_LABS)
+    private val openAiEngine = HttpTtsEngine(context, preferences, HttpSpeechProvider.OPENAI_COMPATIBLE)
     val kokoroEngine = KokoroTtsEngine(context, preferences)
     val miniMaxEngine = MiniMaxTtsEngine(context, preferences)
 
@@ -30,13 +31,16 @@ class SpeechManager(
 
     override val currentSpeed: Float
         get() = activeEngine.currentSpeed
+    override val supportsSentenceNavigation: Boolean get() = activeEngine.supportsSentenceNavigation
+    override fun previousSentence() = activeEngine.previousSentence()
+    override fun nextSentence() = activeEngine.nextSentence()
 
     private var activeEngine: TtsEngine = nativeEngine
 
     private var automatic = false
 
     init {
-        for (engine in listOf(nativeEngine, elevenLabsEngine, kokoroEngine, miniMaxEngine)) {
+        for (engine in listOf(nativeEngine, elevenLabsEngine, kokoroEngine, miniMaxEngine, openAiEngine)) {
             scope.launch {
                 engine.playbackState.collect { state ->
                     if (activeEngine === engine) _playbackState.value = state
@@ -61,6 +65,7 @@ class SpeechManager(
         val target = when (selected) {
             VoiceEngineType.AUTO_CASCADE -> if (kokoroEngine.isModelInstalled()) kokoroEngine else cloudFallback()
             VoiceEngineType.ELEVEN_LABS -> elevenLabsEngine
+            VoiceEngineType.OPENAI_COMPATIBLE -> openAiEngine
             VoiceEngineType.KOKORO -> kokoroEngine
             VoiceEngineType.MINIMAX -> miniMaxEngine
             VoiceEngineType.NATIVE -> nativeEngine
@@ -111,6 +116,7 @@ class SpeechManager(
         kokoroEngine.stop()
         nativeEngine.stop()
         elevenLabsEngine.stop()
+        openAiEngine.stop()
         miniMaxEngine.stop()
         _playbackState.value = PlaybackState.Idle
     }
@@ -119,6 +125,7 @@ class SpeechManager(
         kokoroEngine.setPlaybackSpeed(speed)
         nativeEngine.setPlaybackSpeed(speed)
         elevenLabsEngine.setPlaybackSpeed(speed)
+        openAiEngine.setPlaybackSpeed(speed)
         miniMaxEngine.setPlaybackSpeed(speed)
     }
 
@@ -128,6 +135,7 @@ class SpeechManager(
         kokoroEngine.release()
         nativeEngine.release()
         elevenLabsEngine.release()
+        openAiEngine.release()
         miniMaxEngine.release()
     }
 }

@@ -1096,6 +1096,7 @@ private fun LeituraTabContent(
         VoiceEngineType.ELEVEN_LABS -> {
             elevenLabsVoiceId.ifBlank { "Rachel" } + " · ElevenLabs"
         }
+        VoiceEngineType.OPENAI_COMPATIBLE -> "OpenAI-compatible speech"
         VoiceEngineType.NATIVE -> {
             if (nativeVoiceMale) "Android Native (Male)" else "Android Native (Female)"
         }
@@ -2368,6 +2369,15 @@ private fun VozAudioTabContent(
                 }
             }
         }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("ElevenLabs voice settings")
+                ElevenLabsAudioSettings(app.preferences, onSelectElevenVoice)
+            }
+        }
+
+        HttpSpeechSettings(app.preferences, selectedVoiceEngine, onSelectVoiceEngine)
 
         // SUB-PAINEL 3: VOZ NATIVA ANDROID (ESTRITAMENTE BRASIL - SEM SOTAQUE LUSO)
         Card(

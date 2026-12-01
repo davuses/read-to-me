@@ -68,11 +68,10 @@ class AudioFocusController(
     }
 
     fun abandonFocus() {
-        if (!hasFocus) return
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-        } else {
+            focusRequest = null
+        } else if (hasFocus) {
             @Suppress("DEPRECATION")
             audioManager.abandonAudioFocus(focusChangeListener)
         }

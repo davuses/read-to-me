@@ -45,6 +45,10 @@ class MediaSessionManager(
             override fun onStop() {
                 ttsEngine.stop()
             }
+
+            override fun onSkipToPrevious() = ttsEngine.previousSentence()
+
+            override fun onSkipToNext() = ttsEngine.nextSentence()
         })
         isActive = true
     }
@@ -73,7 +77,10 @@ class MediaSessionManager(
                 PlaybackStateCompat.ACTION_PLAY or
                         PlaybackStateCompat.ACTION_PAUSE or
                         PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                        PlaybackStateCompat.ACTION_STOP
+                        PlaybackStateCompat.ACTION_STOP or
+                        (if (ttsEngine.supportsSentenceNavigation) {
+                            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+                        } else 0L)
             )
 
         when (state) {
@@ -117,28 +124,29 @@ class MediaSessionManager(
     }
 
     private fun showNotification(isPlaying: Boolean) {
+        notificationManager.notify(NOTIFICATION_ID, playbackNotification(if (isPlaying) "Reading aloud" else "Playback paused", isPlaying))
+    }
+
+    internal fun playbackNotification(description: String, ongoing: Boolean) =
+        NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("ReadToMe Reading")
+            .setContentText(description)
+            .setContentIntent(openAppIntent())
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setOngoing(ongoing)
+            .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMediaSession(mediaSession.sessionToken))
+            .build()
+
+    private fun openAppIntent(): PendingIntent {
         val openAppIntent = Intent(context, MainActivity::class.java)
-        val contentPendingIntent = PendingIntent.getActivity(
+        return PendingIntent.getActivity(
             context,
             0,
             openAppIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("ReadToMe Reading")
-            .setContentText(if (isPlaying) "Reading aloud" else "Playback paused")
-            .setContentIntent(contentPendingIntent)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setOngoing(isPlaying)
-            .setStyle(
-                androidx.media.app.NotificationCompat.MediaStyle()
-                    .setMediaSession(mediaSession.sessionToken)
-            )
-            .build()
-
-        notificationManager.notify(NOTIFICATION_ID, notification)
     }
 
     private fun hideNotification() {

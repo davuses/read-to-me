@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.StateFlow
 interface TtsEngine {
     val playbackState: StateFlow<PlaybackState>
     val currentSpeed: Float
+    val supportsSentenceNavigation: Boolean get() = false
+    fun previousSentence() = Unit
+    fun nextSentence() = Unit
 
     /**
      * Inicia a leitura do texto fornecido.

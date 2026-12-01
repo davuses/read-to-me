@@ -20,6 +20,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.readtome.app.ReadToMeApp
+import com.readtome.app.audio.ArticlePlaybackService
 import com.readtome.app.audio.PlaybackState
 import com.readtome.app.data.ai.GeminiTextProcessor
 import com.readtome.app.service.ui.FloatingBubbleView
@@ -288,11 +289,14 @@ class ReadToMeAccessibilityService : AccessibilityService() {
     }
 
     private fun readCapturedArticle(article: ArticleResult) {
-        val app = ReadToMeApp.instance
-        app.ttsEngine.speak(article.text, app.preferences.playbackSpeed)
-        val state = app.ttsEngine.playbackState.value
-        if (state is PlaybackState.Error) articlePreview?.showStatus(article, state.message)
-        else closeArticlePreview()
+        val view = articlePreview ?: return
+        val started = ArticlePlaybackService.start(this, article.text, ReadToMeApp.instance.preferences.playbackSpeed) { state ->
+            if (articlePreview === view) {
+                if (state is PlaybackState.Error) view.showStatus(article, state.message)
+                else closeArticlePreview()
+            }
+        }
+        if (!started) view.showStatus(article, "Android did not allow background playback. Try again from ReadToMe.")
     }
 
     private fun closeArticlePreview() {

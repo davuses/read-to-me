@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 enum class VoiceEngineType {
     AUTO_CASCADE, // ReadToMe Neural (Offline) -> ElevenLabs -> MiniMax -> Nativo (Fallback Final)
     ELEVEN_LABS,
+    OPENAI_COMPATIBLE,
     KOKORO,       // ReadToMe Neural (Kokoro-82M Offline)
     MINIMAX,
     NATIVE
@@ -15,11 +16,13 @@ class UserPreferencesRepository(context: Context) {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences("read_to_me_prefs", Context.MODE_PRIVATE)
+    private val credentials = ProviderCredentials(context, prefs)
 
     companion object {
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
         private const val KEY_ELEVEN_LABS_API_KEY = "eleven_labs_api_key"
         private const val KEY_ELEVEN_LABS_VOICE_ID = "eleven_labs_voice_id"
+        private const val KEY_OPENAI_API_KEY = "openai_compatible_api_key"
         private const val KEY_MINIMAX_API_KEY = "minimax_api_key"
         private const val KEY_MINIMAX_VOICE_ID = "minimax_voice_id"
         private const val KEY_MINIMAX_MODEL = "minimax_model"
@@ -38,6 +41,12 @@ class UserPreferencesRepository(context: Context) {
         const val DEFAULT_KOKORO_SPEAKER_ID = 6 // Voz 1 (Padrão)
     }
 
+    init {
+        for (key in listOf(KEY_GEMINI_API_KEY, KEY_ELEVEN_LABS_API_KEY, KEY_MINIMAX_API_KEY)) {
+            if (prefs.contains(key)) credentials.read(key)
+        }
+    }
+
     var kokoroSpeakerId: Int
         get() {
             val id = prefs.getInt(KEY_KOKORO_SPEAKER_ID, DEFAULT_KOKORO_SPEAKER_ID)
@@ -46,20 +55,60 @@ class UserPreferencesRepository(context: Context) {
         set(value) = prefs.edit().putInt(KEY_KOKORO_SPEAKER_ID, value).apply()
 
     var geminiApiKey: String
-        get() = prefs.getString(KEY_GEMINI_API_KEY, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_GEMINI_API_KEY, value.trim()).apply()
+        get() = credentials.read(KEY_GEMINI_API_KEY)
+        set(value) { credentials.write(KEY_GEMINI_API_KEY, value) }
 
     var elevenLabsApiKey: String
-        get() = prefs.getString(KEY_ELEVEN_LABS_API_KEY, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_ELEVEN_LABS_API_KEY, value.trim()).apply()
+        get() = credentials.read(KEY_ELEVEN_LABS_API_KEY)
+        set(value) { credentials.write(KEY_ELEVEN_LABS_API_KEY, value) }
 
     var elevenLabsVoiceId: String
         get() = prefs.getString(KEY_ELEVEN_LABS_VOICE_ID, DEFAULT_ELEVEN_VOICE_ID) ?: DEFAULT_ELEVEN_VOICE_ID
         set(value) = prefs.edit().putString(KEY_ELEVEN_LABS_VOICE_ID, value.trim()).apply()
 
     var minimaxApiKey: String
-        get() = prefs.getString(KEY_MINIMAX_API_KEY, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_MINIMAX_API_KEY, value.trim()).apply()
+        get() = credentials.read(KEY_MINIMAX_API_KEY)
+        set(value) { credentials.write(KEY_MINIMAX_API_KEY, value) }
+
+    var openAiApiKey: String
+        get() = credentials.read(KEY_OPENAI_API_KEY)
+        set(value) { credentials.write(KEY_OPENAI_API_KEY, value) }
+
+    var openAiBaseUrl: String
+        get() = providerSetting("openai_base_url", "https://api.openai.com/v1")
+        set(value) = saveProviderSetting("openai_base_url", value)
+
+    var openAiModel: String
+        get() = providerSetting("openai_model")
+        set(value) = saveProviderSetting("openai_model", value)
+
+    var openAiVoice: String
+        get() = providerSetting("openai_voice", "alloy")
+        set(value) = saveProviderSetting("openai_voice", value)
+
+    var openAiInstructions: String
+        get() = providerSetting("openai_instructions")
+        set(value) = saveProviderSetting("openai_instructions", value)
+
+    var elevenLabsModel: String
+        get() = providerSetting("eleven_labs_model", "eleven_multilingual_v2")
+        set(value) = saveProviderSetting("eleven_labs_model", value)
+
+    var elevenLabsStability: String
+        get() = providerSetting("eleven_labs_stability", "0.5")
+        set(value) = saveProviderSetting("eleven_labs_stability", value)
+
+    var elevenLabsSimilarity: String
+        get() = providerSetting("eleven_labs_similarity", "0.75")
+        set(value) = saveProviderSetting("eleven_labs_similarity", value)
+
+    var speechPrefetch: Int
+        get() = prefs.getInt("speech_prefetch", 1).coerceIn(0, 3)
+        set(value) = prefs.edit().putInt("speech_prefetch", value.coerceIn(0, 3)).apply()
+
+    private fun providerSetting(key: String, default: String = ""): String = prefs.getString(key, default) ?: default
+
+    private fun saveProviderSetting(key: String, value: String) = prefs.edit().putString(key, value.trim()).apply()
 
     var minimaxVoiceId: String
         get() = prefs.getString(KEY_MINIMAX_VOICE_ID, DEFAULT_MINIMAX_VOICE_ID) ?: DEFAULT_MINIMAX_VOICE_ID
