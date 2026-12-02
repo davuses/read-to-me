@@ -1,6 +1,6 @@
 # Browser article capture
 
-The extension reads the active HTTP or HTTPS tab after you open it. Choose **Share to ReadToMe**, then choose **ReadToMe** in the browser's share sheet. If the popup cannot open the share sheet, it offers the same action from a button in the tab. The Android app opens a preview with the source, ordered blocks, and coverage. Capture and playback can be triggered independently.
+The extension reads the active HTTP or HTTPS tab after you open it. Choose **Share to ReadToMe**, then choose **ReadToMe** in the browser's share sheet. If the popup cannot open the share sheet, it offers the same action from a button in the tab. The Android app opens a preview with the source, ordered blocks, and coverage. To listen, choose **Read article aloud**, or **Read available text aloud** to accept a Partial capture. The preview closes when playback starts so you can return to the article.
 
 The extension uses `activeTab`, with no persistent site access. It shares plain text through the local share sheet and strips query strings and fragments from the reported URL. It reports Partial when it cannot verify the ending. Site-specific layouts and delayed content can prevent complete extraction.
 

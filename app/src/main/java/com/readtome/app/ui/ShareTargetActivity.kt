@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.readtome.app.BuildConfig
 import com.readtome.app.ReadToMeApp
+import com.readtome.app.audio.ArticlePlaybackService
+import com.readtome.app.audio.PlaybackState
 import com.readtome.app.data.ai.GeminiTextProcessor
 import com.readtome.app.data.web.ExtractedArticle
 import com.readtome.app.data.web.WebArticleExtractor
@@ -96,9 +98,14 @@ class ShareTargetActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxSize(),
                                 factory = { context ->
                                     lateinit var preview: ArticlePreview
-                                    preview = ArticlePreview(context, ::finish) { url ->
-                                        scope.launch { preview.show(capturePublicUrl(url)) }
-                                    }
+                                    preview = ArticlePreview(
+                                        context,
+                                        ::finish,
+                                        playArticle = { article -> playSharedArticle(preview, article) },
+                                        fetchUrl = { url ->
+                                            scope.launch { preview.show(capturePublicUrl(url)) }
+                                        }
+                                    )
                                     preview
                                 },
                                 update = { it.show(preview) }
@@ -121,6 +128,17 @@ class ShareTargetActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingIntent(intent)
+    }
+
+    private fun playSharedArticle(preview: ArticlePreview, article: ArticleResult) {
+        val speed = ReadToMeApp.instance.preferences.playbackSpeed
+        val started = ArticlePlaybackService.start(this, article.text, speed) { state ->
+            if (preview.isAttachedToWindow && !isFinishing) {
+                if (state is PlaybackState.Error) preview.showStatus(article, state.message)
+                else finish()
+            }
+        }
+        if (!started) preview.showStatus(article, "Android did not allow playback. Try again from ReadToMe.")
     }
 
     private fun handleIncomingIntent(intent: Intent?) {

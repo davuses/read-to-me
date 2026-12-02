@@ -27,7 +27,7 @@ Kokoro-FastAPI exposes the speech route ReadToMe uses. In **OpenAI-compatible sp
 2. Review the coverage label. In Chrome, an incomplete capture can offer **Fetch** for the visible public address. The fetch reads the publisher's public response directly. Pages that need the browser's login or rendered session can require a different extraction route.
 3. Tap **Read article aloud** for a Complete preview or **Read available text aloud** to accept a Partial preview. The player floats above the source app. Use pause/resume, the speed control, or close to stop. Kokoro, ElevenLabs and OpenAI-compatible playback also support previous and next sentence.
 
-Tested modes and known limitations are recorded in the project benchmark report. The OCR path currently covers Latin text on tested layouts and reports Partial. If text stays Partial on a public page, sharing its link to ReadToMe gives you the separate public URL preview route.
+Tested modes and known limitations are recorded in the project benchmark report. The OCR path currently covers Latin text on tested layouts and reports Partial. If text stays Partial on a public page, share its link to ReadToMe, then choose **Preview extracted article**. The shared preview offers the same read-aloud actions. ReadToMe closes the share preview when playback starts so you can return to the browser.
 
 ### OnePlus compatibility
 
