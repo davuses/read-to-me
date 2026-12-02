@@ -95,6 +95,10 @@ class UserPreferencesRepository(context: Context) {
         get() = providerSetting("openai_instructions")
         set(value) = saveProviderSetting("openai_instructions", value)
 
+    var elevenLabsBaseUrl: String
+        get() = providerSetting("eleven_labs_base_url", "https://api.elevenlabs.io/v1")
+        set(value) = saveProviderSetting("eleven_labs_base_url", value)
+
     var elevenLabsModel: String
         get() = providerSetting("eleven_labs_model", "eleven_multilingual_v2")
         set(value) = saveProviderSetting("eleven_labs_model", value)

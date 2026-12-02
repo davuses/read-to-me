@@ -21,7 +21,6 @@ internal enum class HttpSpeechProvider(val label: String) {
             val key = prefs.elevenLabsApiKey
             require(key.isNotBlank()) { "Add an ElevenLabs API key to use this provider." }
             val voice = prefs.elevenLabsVoiceId.ifBlank { UserPreferencesRepository.DEFAULT_ELEVEN_VOICE_ID }
-            require(VOICE_ID.matches(voice)) { "Enter a valid ElevenLabs voice ID." }
             val model = prefs.elevenLabsModel
             require(model.isNotBlank()) { "Enter an ElevenLabs model ID." }
             val stability = prefs.elevenLabsStability.toDoubleOrNull()
@@ -29,7 +28,7 @@ internal enum class HttpSpeechProvider(val label: String) {
             require(stability != null && stability in 0.0..1.0 && similarity != null && similarity in 0.0..1.0) {
                 "ElevenLabs stability and similarity must be between 0 and 1."
             }
-            val url = URI("https://api.elevenlabs.io/v1/text-to-speech/$voice?output_format=mp3_44100_128").toURL()
+            val url = elevenLabsUrl(prefs.elevenLabsBaseUrl, voice)
             val makeRequest: (String) -> HttpSpeechRequest = { text ->
                 HttpSpeechRequest(url, mapOf("xi-api-key" to key), JSONObject().apply {
                     put("text", text)
@@ -123,13 +122,25 @@ internal enum class HttpSpeechProvider(val label: String) {
     companion object {
         private val VOICE_ID = Regex("[a-zA-Z0-9_-]+")
 
-        internal fun speechUrl(base: String): URL {
+        private fun apiBase(base: String, allowLoopback: Boolean): URI {
             val uri = runCatching { URI(base.trim()) }.getOrNull()
-            val local = uri?.host in setOf("127.0.0.1", "localhost")
+            val local = allowLoopback && uri?.host in setOf("127.0.0.1", "localhost")
             require(uri != null && uri.host != null && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
                 (uri.scheme.equals("https", ignoreCase = true) || (local && uri.scheme == "http"))) {
-                "Enter an HTTPS API base URL, or a loopback HTTP URL for a local provider."
+                if (allowLoopback) "Enter an HTTPS API base URL, or a loopback HTTP URL for a local provider."
+                else "Enter an HTTPS API base URL without user information, a query, or a fragment."
             }
+            return uri
+        }
+
+        internal fun elevenLabsUrl(base: String, voice: String): URL {
+            require(VOICE_ID.matches(voice)) { "Enter a valid ElevenLabs voice ID." }
+            val prefix = apiBase(base, allowLoopback = false).toASCIIString().trimEnd('/')
+            return URI("$prefix/text-to-speech/$voice?output_format=mp3_44100_128").toURL()
+        }
+
+        internal fun speechUrl(base: String): URL {
+            val uri = apiBase(base, allowLoopback = true)
             val prefix = uri.toASCIIString().trimEnd('/')
             return URI(if (uri.path.trimEnd('/').endsWith("/audio/speech")) prefix else "$prefix/audio/speech").toURL()
         }

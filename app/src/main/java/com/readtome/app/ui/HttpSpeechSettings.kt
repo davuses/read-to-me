@@ -82,29 +82,35 @@ internal fun PlaybackBufferSettings(preferences: UserPreferencesRepository) {
 
 @Composable
 internal fun ElevenLabsAudioSettings(preferences: UserPreferencesRepository, onVoiceSelected: (String) -> Unit) {
+    var base by remember { mutableStateOf(preferences.elevenLabsBaseUrl) }
     var model by remember { mutableStateOf(preferences.elevenLabsModel) }
     var voice by remember { mutableStateOf(preferences.elevenLabsVoiceId) }
     var stability by remember { mutableStateOf(preferences.elevenLabsStability) }
     var similarity by remember { mutableStateOf(preferences.elevenLabsSimilarity) }
     var status by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ProviderField("API base URL", base, { base = it })
         ProviderField("Model ID", model, { model = it })
         ProviderField("Custom voice ID", voice, { voice = it })
         ProviderField("Stability (0–1)", stability, { stability = it })
         ProviderField("Similarity (0–1)", similarity, { similarity = it })
         Button(onClick = {
-            val strength = stability.toDoubleOrNull()
-            val boost = similarity.toDoubleOrNull()
-            if (model.isNotBlank() && voice.matches(Regex("[a-zA-Z0-9_-]+")) &&
-                strength != null && strength in 0.0..1.0 && boost != null && boost in 0.0..1.0
-            ) {
+            status = runCatching {
+                HttpSpeechProvider.elevenLabsUrl(base, voice.trim())
+                require(model.isNotBlank()) { "Enter an ElevenLabs model ID." }
+                val strength = stability.toDoubleOrNull()
+                val boost = similarity.toDoubleOrNull()
+                require(strength != null && strength in 0.0..1.0 && boost != null && boost in 0.0..1.0) {
+                    "ElevenLabs stability and similarity must be between 0 and 1."
+                }
+                preferences.elevenLabsBaseUrl = base
                 preferences.elevenLabsModel = model
-                onVoiceSelected(voice)
                 preferences.elevenLabsStability = stability
                 preferences.elevenLabsSimilarity = similarity
-                status = "ElevenLabs voice settings saved."
-            } else status = "Enter a model and valid voice ID. Stability and similarity must be between 0 and 1."
-        }) { Text("Save ElevenLabs voice settings") }
+                onVoiceSelected(voice.trim())
+                "ElevenLabs settings saved."
+            }.getOrElse { it.message ?: "Could not save provider settings." }
+        }) { Text("Save ElevenLabs settings") }
         if (status.isNotBlank()) Text(status)
     }
 }
