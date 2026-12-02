@@ -2,6 +2,8 @@ package com.readtome.app.audio
 
 import android.content.Context
 import android.util.Log
+import com.k2fsa.sherpa.onnx.GeneratedAudio
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
@@ -33,6 +35,7 @@ class KokoroTtsEngine(
     }
 
     private var tts: OfflineTts? = null
+    private var pronunciation: KokoroPronunciation? = null
     private val ttsLock = Any()
     private val synthesisOrder = Mutex()
     private var modelSelection: Triple<Boolean, String, File?>? = null
@@ -139,6 +142,7 @@ class KokoroTtsEngine(
         if (tts != null && modelSelection == selection) return true
         tts?.release()
         tts = null
+        pronunciation = null
         modelSelection = selection
 
         // Prioridade 1: Supertonic-3 (Fonetização nativa end-to-end com unicode indexer para 31 idiomas incluindo Português)
@@ -254,7 +258,9 @@ class KokoroTtsEngine(
                     maxNumSentences = 1
                 )
 
+                val frontend = KokoroPronunciation(tokensFile, lexicons)
                 tts = OfflineTts(assetManager = null, config = ttsConfig)
+                pronunciation = frontend
                 Log.i(TAG, "Sherpa-ONNX Kokoro TTS inicializado! SampleRate: ${tts?.sampleRate()}, Falantes: ${tts?.numSpeakers()}")
                 return true
             } catch (e: Exception) {
@@ -289,7 +295,17 @@ class KokoroTtsEngine(
                         val count = engine.numSpeakers()
                         if (kokoroOnly && speaker !in 0 until count) throw UnavailableSpeaker()
                         val voice = speaker.coerceIn(0, (count - 1).coerceAtLeast(0))
-                        val audio = engine.generate(text = text, sid = voice, speed = 1f)
+                        val frontend = pronunciation
+                        val audio = if (frontend != null) {
+                            val phonemes = frontend.encode(text)
+                            if (phonemes.isEmpty()) {
+                                val sampleRate = engine.sampleRate()
+                                GeneratedAudio(FloatArray(sampleRate / 10), sampleRate)
+                            } else {
+                                val generation = GenerationConfig(sid = voice, speed = 1f, phonemeCodepoints = phonemes)
+                                engine.generateWithConfig("", generation)
+                            }
+                        } else engine.generate(text = text, sid = voice, speed = 1f)
                         coroutine.ensureActive()
                         check(audio.samples.isNotEmpty() && audio.save(file.absolutePath) && file.length() > 0)
                     }
@@ -318,6 +334,7 @@ class KokoroTtsEngine(
         synchronized(ttsLock) {
             tts?.release()
             tts = null
+            pronunciation = null
         }
     }
 }

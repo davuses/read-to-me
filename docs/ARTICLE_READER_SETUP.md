@@ -13,6 +13,8 @@ The build produces `app/build/outputs/apk/debug/app-debug.apk`. Install it with 
 - **OpenAI-compatible speech.** Enter the endpoint's API base URL, model ID, voice ID, and key if required. The app adds `/audio/speech` when you supply a base URL. It expects an MP3 response. HTTPS is required for remote endpoints and for requests with credentials. Keyless HTTP is available on `127.0.0.1` or `localhost` for a local server. For a server on your computer, `adb reverse tcp:PORT tcp:PORT` forwards the device's loopback port during a USB session.
 - **Upcoming audio buffers.** Set this to 0–3 under **Voice & Audio**. A larger value lets the player request more audio ahead of time and can increase provider usage when you skip ahead. Speech provider settings are captured at the start of playback.
 
+Kokoro uses the selected package's pronunciation lexicon. It spells unfamiliar Latin-script words and acronyms aloud. For an unrecognized character without a usable spelling, it reads the Unicode code point. The captured article text stays intact.
+
 ## Read an article
 
 1. Open the article and tap the floating button, then choose **Extract article**.
