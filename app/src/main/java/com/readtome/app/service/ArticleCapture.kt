@@ -302,7 +302,7 @@ internal class ArticleCapture(
 
     private fun role(node: AccessibilityNodeInfo): String? {
         val extras = node.extras
-        val engineRole = if (node.packageName?.toString() == "org.mozilla.firefox") {
+        val engineRole = if (node.packageName?.toString() == FIREFOX) {
             extras.getCharSequence("AccessibilityNodeInfo.geckoRole")
         } else extras.getCharSequence("AccessibilityNodeInfo.chromeRole")
         return (engineRole?.takeIf { it.isNotBlank() }
@@ -322,14 +322,51 @@ internal class ArticleCapture(
 
     private fun snapshot(content: AccessibilityNodeInfo, active: Target): Snapshot {
         val result = Snapshot()
+        fun sensitive(node: AccessibilityNodeInfo) =
+            node.isEditable || node.isPassword || (Build.VERSION.SDK_INT >= 34 && node.isAccessibilityDataSensitive)
+
+        fun excluded(node: AccessibilityNodeInfo, nodeRole: String?) =
+            nodeRole in PAGE_CHROME || node.className?.toString()?.endsWith("Button") == true
+
+        fun append(node: AccessibilityNodeInfo, blocks: List<String>) {
+            if (blocks.isEmpty()) return
+            result.end = false
+            result.tree.addAll(blocks)
+            if (node.isVisibleToUser) {
+                result.visibleEnd = false
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                if (!bounds.isEmpty) result.visible.addAll(blocks.map { WindowStitch.Block(it, bounds.top) })
+            }
+        }
+
+        fun firefoxParagraph(node: AccessibilityNodeInfo): String? {
+            val fragments = mutableListOf<String>()
+            fun collect(part: AccessibilityNodeInfo): Boolean {
+                val partRole = role(part)
+                if (part.packageName?.toString() != active.owner || sensitive(part) || excluded(part, partRole) ||
+                    (part !== node && partRole == "paragraph")) return false
+                val text = part.text?.toString().orEmpty()
+                if (ArticleText.end(text) || part.contentDescription?.let { ArticleText.end(it.toString()) } == true) return false
+                val before = fragments.size
+                for (index in 0 until part.childCount) {
+                    val child = part.getChild(index) ?: return false
+                    if (!collect(child)) return false
+                }
+                if (fragments.size == before && text.isNotEmpty()) fragments.add(text)
+                return true
+            }
+            return if (collect(node)) ArticleText.inlineParagraph(fragments) else null
+        }
+
         fun visit(node: AccessibilityNodeInfo) {
             if (node.packageName?.toString() != active.owner) return
-            if (node.isEditable || node.isPassword || (Build.VERSION.SDK_INT >= 34 && node.isAccessibilityDataSensitive)) {
+            if (sensitive(node)) {
                 result.sensitive = true
                 return
             }
-            if (role(node) in PAGE_CHROME) return
-            if (node.className?.toString()?.endsWith("Button") == true) return
+            val nodeRole = role(node)
+            if (excluded(node, nodeRole)) return
             val text = node.text?.toString()?.trim().orEmpty()
             val description = node.contentDescription?.toString()?.trim().orEmpty()
             if (ArticleText.end(text) || ArticleText.end(description)) {
@@ -338,20 +375,16 @@ internal class ArticleCapture(
                 if (node.isVisibleToUser) result.visibleEnd = true
                 return
             }
+            if (active.owner == FIREFOX && nodeRole == "paragraph") {
+                firefoxParagraph(node)?.let {
+                    append(node, listOf(it))
+                    return
+                }
+            }
             val before = result.tree.size
             for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
             if (result.tree.size != before) return
-            val blocks = ArticleText.blocks(text)
-            if (blocks.isNotEmpty()) {
-                result.end = false
-                result.tree.addAll(blocks)
-                if (node.isVisibleToUser) {
-                    result.visibleEnd = false
-                    val bounds = Rect()
-                    node.getBoundsInScreen(bounds)
-                    if (!bounds.isEmpty) result.visible.addAll(blocks.map { WindowStitch.Block(it, bounds.top) })
-                }
-            }
+            append(node, ArticleText.blocks(text))
             if (text.lines().lastOrNull()?.let(ArticleText::end) == true) {
                 result.endMarkerSeen = true
                 result.end = true
@@ -411,7 +444,8 @@ internal class ArticleCapture(
     }
 
     private companion object {
-        val BROWSER_PACKAGES = setOf("com.android.chrome", "org.mozilla.firefox")
+        const val FIREFOX = "org.mozilla.firefox"
+        val BROWSER_PACKAGES = setOf("com.android.chrome", FIREFOX)
         val PAGE_CHROME = setOf("navigation", "banner", "contentinfo", "footer", "toolbar", "complementary")
         val FORWARD = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD
         val BACKWARD = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD

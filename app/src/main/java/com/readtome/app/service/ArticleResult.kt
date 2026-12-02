@@ -39,5 +39,12 @@ internal object ArticleText {
         .map(String::trim)
         .filter { it.isNotEmpty() && !control.matches(it) && !end(it) }
 
+    fun inlineParagraph(fragments: List<String>): String? {
+        if (fragments.count { it.isNotBlank() } < 2) return null
+        if (fragments.any { '\n' in it || '\r' in it || (it.isNotBlank() && blocks(it).isEmpty()) }) return null
+        val paragraph = fragments.joinToString("").trim()
+        return paragraph.takeIf { blocks(it).size == 1 }
+    }
+
     fun hasBody(blocks: List<String>): Boolean = blocks.sumOf { part -> part.count(Char::isLetter) } >= 28
 }
