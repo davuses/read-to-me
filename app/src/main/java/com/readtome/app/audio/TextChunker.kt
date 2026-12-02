@@ -22,7 +22,11 @@ object TextChunker {
     fun splitIntoSentences(text: String, maxChunkLength: Int = 300): List<String> =
         sentenceChunks(text, maxChunkLength).flatten()
 
-    internal fun sentenceChunks(text: String, maxChunkLength: Int): List<List<String>> {
+    internal fun sentenceChunks(
+        text: String,
+        maxChunkLength: Int,
+        shortenOpening: Boolean = false
+    ): List<List<String>> {
         val sanitized = text.replace("\r\n", "\n").replace('\r', '\n').trim()
         if (sanitized.isEmpty()) return emptyList()
 
@@ -38,16 +42,27 @@ object TextChunker {
                 val cleanSentence = sentence.trim()
                 if (cleanSentence.isBlank()) continue
 
-                if (cleanSentence.length <= maxChunkLength) {
-                    result.add(listOf(cleanSentence))
+                val parts = if (cleanSentence.length <= maxChunkLength) {
+                    listOf(cleanSentence)
                 } else {
-                    val subChunks = splitLongSentence(cleanSentence, maxChunkLength)
-                    result.add(subChunks)
+                    splitLongSentence(cleanSentence, maxChunkLength)
                 }
+                result.add(if (shortenOpening && result.isEmpty()) splitOpening(parts) else parts)
             }
         }
 
         return if (result.isEmpty()) listOf(listOf(sanitized)) else result
+    }
+
+    private fun splitOpening(parts: List<String>): List<String> {
+        val opening = parts.first()
+        if (opening.length < 180) return parts
+        // Give the first piece more playback time for synthesis of the second.
+        val target = opening.length * 57 / 100
+        val split = (target - 6..target + 14)
+            .filter { opening[it].isWhitespace() && opening[it - 1] in ",;:—" }
+            .minByOrNull { kotlin.math.abs(it - target) } ?: return parts
+        return listOf(opening.substring(0, split), opening.substring(split + 1)) + parts.drop(1)
     }
 
     private fun splitLongSentence(longSentence: String, maxChunkLength: Int): List<String> {

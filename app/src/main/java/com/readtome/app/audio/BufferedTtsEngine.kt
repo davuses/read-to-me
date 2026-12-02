@@ -29,7 +29,8 @@ internal class SpeechSource(
     val render: suspend (String, File) -> Unit,
     val describeFailure: (Exception) -> String,
     val canFallback: (Exception) -> Boolean = { false },
-    val orderedRendering: Boolean = false
+    val orderedRendering: Boolean = false,
+    val shortenOpening: Boolean = false
 )
 
 internal class BufferedTtsEngine(
@@ -78,7 +79,7 @@ internal class BufferedTtsEngine(
             state.value = PlaybackState.Error(error.message ?: "Check the speech provider settings.")
             return
         }
-        val sentences = TextChunker.sentenceChunks(text, maxChunkLength = configured.maxChunkLength)
+        val sentences = TextChunker.sentenceChunks(text, configured.maxChunkLength, configured.shortenOpening)
         chunks = sentences.flatMapIndexed { sentence, pieces -> pieces.map { Chunk(it, sentence) } }
         sentenceCount = sentences.size
         if (chunks.isEmpty()) return

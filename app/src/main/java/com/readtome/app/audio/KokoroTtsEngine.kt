@@ -313,7 +313,8 @@ class KokoroTtsEngine(
                 else "Kokoro synthesis or playback failed. Check the model files and speech language."
             },
             canFallback = { !kokoroOnly },
-            orderedRendering = true
+            orderedRendering = true,
+            shortenOpening = kokoroOnly && kokoroDir?.let { KokoroModelImport.modelFile(it)?.name == "model.onnx" } == true
         )
     }
 
