@@ -229,7 +229,6 @@ class KokoroTtsEngine(
                 val modelFile = checkNotNull(KokoroModelImport.modelFile(kokoroDir))
                 val voicesFile = File(kokoroDir, "voices.bin")
                 val tokensFile = File(kokoroDir, "tokens.txt")
-                val dictDir = File(kokoroDir, "dict")
                 val englishLexicon = listOfNotNull(if (language == "en-gb") "lexicon-gb-en.txt" else null,
                     "lexicon-us-en.txt", "lexicon-en-us.txt", "lexicon-gb-en.txt")
                     .map { File(kokoroDir, it) }.firstOrNull(File::isFile)
@@ -241,8 +240,6 @@ class KokoroTtsEngine(
                     model = modelFile.absolutePath,
                     voices = voicesFile.absolutePath,
                     tokens = tokensFile.absolutePath,
-                    dictDir = if (dictDir.exists()) dictDir.absolutePath else "",
-                    lexicon = lexicons.joinToString(",", transform = File::getAbsolutePath),
                     lengthScale = 1.0f
                 )
 
