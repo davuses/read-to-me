@@ -61,6 +61,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -107,6 +108,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -166,6 +168,17 @@ private val OrangeDeep = Color(0xFFEA580C)
 private val SilverBright = Color(0xFFF8FAFC)
 private val SilverMuted = Color(0xFF94A3B8)
 private val SilverDark = Color(0xFF64748B)
+private val StudioColors = darkColorScheme(
+    primary = OrangePrimary,
+    onPrimary = BgDark,
+    background = BgDark,
+    onBackground = SilverBright,
+    surface = SurfaceCard,
+    onSurface = SilverBright,
+    surfaceVariant = SurfaceCardElevated,
+    onSurfaceVariant = SilverMuted,
+    outline = SilverDark
+)
 
 // Gradiente da Tab Ativa (Laranja Luminoso do Mockup)
 private val TabActiveGradient = Brush.verticalGradient(
@@ -288,7 +301,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         handleSpeakIntent(intent)
         setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = StudioColors) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = BgDark
@@ -504,19 +517,24 @@ fun ReadToMeStudioScreen() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Lado Esquerdo: Nova Logomarca ReadToMe Estúdio Inteligente de Voz
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f).padding(end = 6.dp)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_readtome_logo),
-                        contentDescription = "ReadToMe Logo",
-                        modifier = Modifier
-                            .height(58.dp)
-                            .fillMaxWidth(0.95f),
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.CenterStart
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = null,
+                        tint = OrangePrimary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Text(
+                        "ReadToMe",
+                        color = SilverBright,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
