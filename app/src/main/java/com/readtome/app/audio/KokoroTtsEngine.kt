@@ -1,9 +1,6 @@
 package com.readtome.app.audio
 
 import android.content.Context
-import android.media.MediaPlayer
-import android.media.PlaybackParams
-import android.os.Build
 import android.util.Log
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
@@ -12,16 +9,11 @@ import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import com.readtome.app.data.UserPreferencesRepository
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 /**
@@ -38,64 +30,21 @@ class KokoroTtsEngine(
     companion object {
         private const val TAG = "KokoroTts"
 
-        // Vozes em Português do Brasil
-        const val SPEAKER_FABER_BR = 0   // Faber (Masculino BR - Piper VITS On-Device)
-        const val SPEAKER_PF_DORA = 42   // Dora (Feminino BR - Kokoro)
-        const val SPEAKER_PM_ALEX = 43   // Alex (Masculino BR - Kokoro)
-        const val SPEAKER_PM_SANTA = 44  // Santa (Masculino BR - Kokoro)
-
-        // Vozes em Inglês
-        const val SPEAKER_AF_SARAH = 9   // Sarah (Feminino US)
-        const val SPEAKER_AM_MICHAEL = 16 // Michael (Masculino US)
-        const val SPEAKER_BM_GEORGE = 26 // George (Masculino UK)
     }
 
-    enum class EngineBackend {
-        SUPERTONIC,
-        PIPER_VITS,
-        KOKORO
-    }
-
-    private var activeBackend: EngineBackend? = null
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var synthesisJob: Job? = null
-    private var mediaPlayer: MediaPlayer? = null
-    private var playingFile: File? = null
     private var tts: OfflineTts? = null
     private val ttsLock = Any()
-    private var modelSelection: Pair<Boolean, String>? = null
+    private val synthesisOrder = Mutex()
+    private var modelSelection: Triple<Boolean, String, File?>? = null
+    private val playback = BufferedTtsEngine(context, preferences) { configureLocal(kokoroOnly = true) }
 
-    private val _playbackState = MutableStateFlow<PlaybackState>(PlaybackState.Idle)
-    override val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
+    override val playbackState: StateFlow<PlaybackState> get() = playback.playbackState
+    override val currentSpeed: Float get() = playback.currentSpeed
+    override val supportsSentenceNavigation: Boolean get() = playback.supportsSentenceNavigation
 
-    override var currentSpeed: Float = 1.0f
-        private set
-
-    private var chunks: List<String> = emptyList()
-    private var currentChunkIndex: Int = 0
-    private var isPaused = false
-
-    /** Callback para fallback automático caso ocorra erro crítico ou falta de modelo */
-    var onErrorFallback: ((remainingText: String, speed: Float) -> Unit)? = null
-
-    fun getRemainingText(): String {
-        return chunks.drop(currentChunkIndex).joinToString(". ")
-    }
-
-    private val audioFocusController = AudioFocusController(
-        context = context,
-        onFocusLost = {
-            if (_playbackState.value is PlaybackState.Playing) {
-                pause()
-            }
-        },
-        onFocusGained = {
-            if (isPaused) {
-                resume()
-            }
-        }
-    )
+    var onErrorFallback: ((String, Float) -> Unit)?
+        get() = playback.onFallback
+        set(value) { playback.onFallback = value }
 
     /**
      * Localiza a pasta onde os arquivos do modelo Supertonic-3 (Português & Multilíngue) estão instalados.
@@ -155,6 +104,9 @@ class KokoroTtsEngine(
      * Localiza a pasta onde os arquivos do modelo Kokoro estão instalados.
      */
     fun getKokoroModelDir(): File? {
+        if (preferences.kokoroModelId.isNotBlank()) {
+            return KokoroModelImport.directory(context, preferences)?.takeIf(KokoroModelImport::isPackage)
+        }
         val candidates = listOfNotNull(
             File(context.filesDir, "kokoro/kokoro-int8-multi-lang-v1_1"),
             File(context.filesDir, "kokoro-model/kokoro-int8-multi-lang-v1_1"),
@@ -164,10 +116,7 @@ class KokoroTtsEngine(
             File("/sdcard/Android/data/${context.packageName}/files/kokoro/kokoro-int8-multi-lang-v1_1"),
             File("/sdcard/Android/data/${context.packageName}/files/kokoro")
         )
-        val dir = candidates.firstOrNull { directory ->
-            listOf("model.int8.onnx", "voices.bin", "tokens.txt").all { File(directory, it).isFile } &&
-                (File(directory, "espeak-ng-data").isDirectory || File(directory, "lexicon-us-en.txt").isFile)
-        }
+        val dir = candidates.firstOrNull(KokoroModelImport::isPackage)
         Log.i(TAG, "getKokoroModelDir() resolvido: ${dir?.absolutePath}")
         return dir
     }
@@ -185,12 +134,11 @@ class KokoroTtsEngine(
         return installed
     }
 
-    private fun ensureTtsInitialized(kokoroOnly: Boolean, language: String): Boolean {
-        val selection = kokoroOnly to language
+    private fun ensureTtsInitialized(kokoroOnly: Boolean, language: String, kokoroDir: File?): Boolean {
+        val selection = Triple(kokoroOnly, language, kokoroDir)
         if (tts != null && modelSelection == selection) return true
         tts?.release()
         tts = null
-        activeBackend = null
         modelSelection = selection
 
         // Prioridade 1: Supertonic-3 (Fonetização nativa end-to-end com unicode indexer para 31 idiomas incluindo Português)
@@ -221,7 +169,6 @@ class KokoroTtsEngine(
                 )
 
                 tts = OfflineTts(assetManager = null, config = ttsConfig)
-                activeBackend = EngineBackend.SUPERTONIC
                 Log.i(TAG, "Sherpa-ONNX Supertonic-3 inicializado com sucesso! SampleRate: ${tts?.sampleRate()}, Falantes: ${tts?.numSpeakers()}")
                 return true
             } catch (e: Exception) {
@@ -264,7 +211,6 @@ class KokoroTtsEngine(
                 )
 
                 tts = OfflineTts(assetManager = null, config = ttsConfig)
-                activeBackend = EngineBackend.PIPER_VITS
                 Log.i(TAG, "Sherpa-ONNX Piper VITS inicializado com sucesso! Modelo: ${onnxFile.name}, SampleRate: ${tts?.sampleRate()}, Falantes: ${tts?.numSpeakers()}")
                 return true
             } catch (e: Exception) {
@@ -273,25 +219,26 @@ class KokoroTtsEngine(
         }
 
         // Prioridade 3: Kokoro 82M
-        val kokoroDir = getKokoroModelDir()
         if (kokoroDir != null) {
             try {
                 Log.i(TAG, "Inicializando Sherpa-ONNX Kokoro 82M...")
-                val modelFile = File(kokoroDir, "model.int8.onnx")
+                val modelFile = checkNotNull(KokoroModelImport.modelFile(kokoroDir))
                 val voicesFile = File(kokoroDir, "voices.bin")
                 val tokensFile = File(kokoroDir, "tokens.txt")
-                val dataDir = File(kokoroDir, "espeak-ng-data")
                 val dictDir = File(kokoroDir, "dict")
-                val lexiconFile = File(kokoroDir, "lexicon-us-en.txt")
+                val englishLexicon = listOfNotNull(if (language == "en-gb") "lexicon-gb-en.txt" else null,
+                    "lexicon-us-en.txt", "lexicon-en-us.txt", "lexicon-gb-en.txt")
+                    .map { File(kokoroDir, it) }.firstOrNull(File::isFile)
+                val chineseLexicon = File(kokoroDir, "lexicon-zh.txt").takeIf(File::isFile)
+                val lexicons = if (language.startsWith("zh")) listOfNotNull(chineseLexicon, englishLexicon)
+                    else listOfNotNull(englishLexicon, chineseLexicon)
 
                 val kokoroConfig = OfflineTtsKokoroModelConfig(
                     model = modelFile.absolutePath,
                     voices = voicesFile.absolutePath,
                     tokens = tokensFile.absolutePath,
-                    dataDir = if (dataDir.exists()) dataDir.absolutePath else (espeakDir?.absolutePath ?: ""),
                     dictDir = if (dictDir.exists()) dictDir.absolutePath else "",
-                    lexicon = if (lexiconFile.exists()) lexiconFile.absolutePath else "",
-                    lang = language,
+                    lexicon = lexicons.joinToString(",", transform = File::getAbsolutePath),
                     lengthScale = 1.0f
                 )
 
@@ -308,7 +255,6 @@ class KokoroTtsEngine(
                 )
 
                 tts = OfflineTts(assetManager = null, config = ttsConfig)
-                activeBackend = EngineBackend.KOKORO
                 Log.i(TAG, "Sherpa-ONNX Kokoro TTS inicializado! SampleRate: ${tts?.sampleRate()}, Falantes: ${tts?.numSpeakers()}")
                 return true
             } catch (e: Exception) {
@@ -320,233 +266,55 @@ class KokoroTtsEngine(
         return false
     }
 
-    override fun speak(text: String, speed: Float) = speakLocal(text, speed, kokoroOnly = true)
+    override fun speak(text: String, speed: Float) = playback.speak(text, speed)
 
-    private var kokoroOnly = true
-    private var modelLanguage = "en-us"
-    private var selectedSpeaker = 0
+    internal fun speakLocal(text: String, speed: Float, kokoroOnly: Boolean) =
+        playback.speakWith(text, speed) { configureLocal(kokoroOnly) }
 
-    internal fun speakLocal(text: String, speed: Float, kokoroOnly: Boolean) {
-        stop()
-        this.kokoroOnly = kokoroOnly
-        modelLanguage = preferences.speechLanguage.lowercase()
-        selectedSpeaker = preferences.kokoroSpeakerId
-        currentSpeed = speed
-
-        if (if (kokoroOnly) getKokoroModelDir() == null else !isModelInstalled()) {
-            val errorMsg = "The Kokoro model was not found. Install the Kokoro voice package to use this provider."
-            Log.w(TAG, errorMsg)
-            if (onErrorFallback != null) {
-                onErrorFallback?.invoke(text, speed)
-                return
-            }
-            _playbackState.value = PlaybackState.Error(errorMsg)
-            return
+    private fun configureLocal(kokoroOnly: Boolean): SpeechSource {
+        val kokoroDir = getKokoroModelDir()
+        require(if (kokoroOnly) kokoroDir != null else isModelInstalled()) {
+            "The Kokoro model was not found. Install a Kokoro voice package."
         }
-
-        // Divide o texto em sentenças de tamanho adequado para início ultra rápido
-        chunks = TextChunker.splitIntoSentences(text, maxChunkLength = 250)
-        if (chunks.isEmpty()) {
-            _playbackState.value = PlaybackState.Idle
-            return
-        }
-
-        currentChunkIndex = 0
-        isPaused = false
-        audioFocusController.requestFocus()
-
-        playNextChunk()
-    }
-
-    private fun playNextChunk() {
-        if (isPaused) return
-
-        if (currentChunkIndex >= chunks.size) {
-            audioFocusController.abandonFocus()
-            _playbackState.value = PlaybackState.Idle
-            return
-        }
-
-        val textToSpeak = chunks[currentChunkIndex]
-        _playbackState.value = PlaybackState.Playing(
-            currentSentence = textToSpeak,
-            currentIndex = currentChunkIndex,
-            totalSentences = chunks.size,
-            speed = currentSpeed
-        )
-
-        val useKokoroOnly = kokoroOnly
-        val language = modelLanguage
-        val speaker = selectedSpeaker
-        var output: File? = null
-        synthesisJob = scope.launch {
-            try {
-                val wavFile = withContext(Dispatchers.IO) {
+        val language = preferences.speechLanguage.lowercase()
+        val speaker = if (kokoroOnly) preferences.kokoroSpeakerId else preferences.automaticLocalSpeakerId
+        return SpeechSource("wav", 250,
+            render = { text, file ->
+                val coroutine = currentCoroutineContext()
+                synthesisOrder.withLock {
                     synchronized(ttsLock) {
-                        check(ensureTtsInitialized(useKokoroOnly, language)) { "Could not load the local speech model." }
+                        coroutine.ensureActive()
+                        check(ensureTtsInitialized(kokoroOnly, language, kokoroDir))
                         val engine = checkNotNull(tts)
                         val count = engine.numSpeakers()
-                        if (useKokoroOnly && speaker !in 0 until count) {
-                            throw IllegalArgumentException("The selected speaker is unavailable in this Kokoro model.")
-                        }
+                        if (kokoroOnly && speaker !in 0 until count) throw UnavailableSpeaker()
                         val voice = speaker.coerceIn(0, (count - 1).coerceAtLeast(0))
-                        val audio = engine.generate(text = textToSpeak, sid = voice, speed = 1.0f)
-                        check(audio.samples.isNotEmpty()) { "The local model returned empty audio." }
-                        val file = File.createTempFile("neural-", ".wav", context.cacheDir)
-                        output = file
-                        check(audio.save(file.absolutePath) && file.length() > 0) { "Could not save local audio." }
-                        file
+                        val audio = engine.generate(text = text, sid = voice, speed = 1f)
+                        coroutine.ensureActive()
+                        check(audio.samples.isNotEmpty() && audio.save(file.absolutePath) && file.length() > 0)
                     }
                 }
-
-                if (isPaused) return@launch
-                playAudioFile(wavFile)
-                output = null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                Log.e(TAG, "Local synthesis failed (${e.javaClass.simpleName}).")
-                if (onErrorFallback != null) {
-                    val remaining = getRemainingText().ifBlank { textToSpeak }
-                    Log.w(TAG, "Disparando fallback de emergência para motor Nativo...")
-                    audioFocusController.abandonFocus()
-                    onErrorFallback?.invoke(remaining, currentSpeed)
-                    return@launch
-                }
-
-                audioFocusController.abandonFocus()
-                _playbackState.value = PlaybackState.Error(
-                    if (e is IllegalArgumentException) "The selected speaker is unavailable in the local model."
-                    else "Local synthesis failed. Check the Kokoro model files and speech language."
-                )
-            } finally {
-                output?.delete()
-            }
-        }
+            },
+            describeFailure = {
+                if (it is UnavailableSpeaker) "The selected speaker is unavailable in this Kokoro model."
+                else "Kokoro synthesis or playback failed. Check the model files and speech language."
+            },
+            canFallback = { !kokoroOnly },
+            orderedRendering = true
+        )
     }
 
-    private fun playAudioFile(audioFile: File) {
-        try {
-            mediaPlayer?.release()
-            playingFile?.delete()
-            playingFile = audioFile
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(audioFile.absolutePath)
-                setOnPreparedListener { mp ->
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        try {
-                            mp.playbackParams = PlaybackParams().apply {
-                                speed = currentSpeed
-                            }
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Não foi possível aplicar PlaybackParams: ${e.message}")
-                        }
-                    }
-                    mp.start()
-                }
-                setOnCompletionListener { mp ->
-                    mp.release()
-                    mediaPlayer = null
-                    playingFile = null
-                    audioFile.delete()
-                    currentChunkIndex++
-                    playNextChunk()
-                }
-                setOnErrorListener { mp, what, extra ->
-                    Log.e(TAG, "MediaPlayer erro: what=$what, extra=$extra")
-                    mp.release()
-                    mediaPlayer = null
-                    playingFile = null
-                    audioFile.delete()
-                    audioFocusController.abandonFocus()
-                    _playbackState.value = PlaybackState.Error("Audio playback failed (code $what).")
-                    true
-                }
-                prepareAsync()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Falha ao preparar MediaPlayer: ${e.message}", e)
-            audioFile.delete()
-            playingFile = null
-            audioFocusController.abandonFocus()
-            _playbackState.value = PlaybackState.Error("Could not play local audio.")
-        }
-    }
+    private class UnavailableSpeaker : IllegalArgumentException()
 
-    override fun pause() {
-        if (_playbackState.value is PlaybackState.Playing) {
-            isPaused = true
-            synthesisJob?.cancel()
-            mediaPlayer?.let {
-                if (it.isPlaying) {
-                    it.pause()
-                }
-            }
-            _playbackState.value = PlaybackState.Paused(
-                currentSentence = chunks.getOrNull(currentChunkIndex) ?: "",
-                currentIndex = currentChunkIndex,
-                totalSentences = chunks.size
-            )
-        }
-    }
-
-    override fun resume() {
-        if (_playbackState.value is PlaybackState.Paused) {
-            isPaused = false
-            audioFocusController.requestFocus()
-
-            if (mediaPlayer != null) {
-                mediaPlayer?.start()
-                _playbackState.value = PlaybackState.Playing(
-                    currentSentence = chunks.getOrNull(currentChunkIndex) ?: "",
-                    currentIndex = currentChunkIndex,
-                    totalSentences = chunks.size,
-                    speed = currentSpeed
-                )
-            } else {
-                playNextChunk()
-            }
-        }
-    }
-
-    override fun stop() {
-        isPaused = false
-        synthesisJob?.cancel()
-        synthesisJob = null
-
-        mediaPlayer?.let {
-            if (it.isPlaying) {
-                it.stop()
-            }
-            it.release()
-        }
-        mediaPlayer = null
-        playingFile?.delete()
-        playingFile = null
-
-        audioFocusController.abandonFocus()
-        _playbackState.value = PlaybackState.Idle
-    }
-
-    override fun setPlaybackSpeed(speed: Float) {
-        currentSpeed = speed
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            mediaPlayer?.let { mp ->
-                if (mp.isPlaying) {
-                    try {
-                        mp.playbackParams = PlaybackParams().apply {
-                            this.speed = speed
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Erro ao alterar velocidade no MediaPlayer: ${e.message}")
-                    }
-                }
-            }
-        }
-    }
+    override fun previousSentence() = playback.previousSentence()
+    override fun nextSentence() = playback.nextSentence()
+    override fun pause() = playback.pause()
+    override fun resume() = playback.resume()
+    override fun stop() = playback.stop()
+    override fun setPlaybackSpeed(speed: Float) = playback.setPlaybackSpeed(speed)
 
     override fun release() {
-        stop()
+        playback.release()
         synchronized(ttsLock) {
             tts?.release()
             tts = null

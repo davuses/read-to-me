@@ -27,6 +27,7 @@ class UserPreferencesRepository(context: Context) {
         private const val KEY_MINIMAX_VOICE_ID = "minimax_voice_id"
         private const val KEY_MINIMAX_MODEL = "minimax_model"
         private const val KEY_KOKORO_SPEAKER_ID = "kokoro_speaker_id"
+        private const val KEY_EXPLICIT_KOKORO_SPEAKER_ID = "explicit_kokoro_speaker_id"
         private const val KEY_VOICE_ENGINE = "voice_engine_type"
         private const val KEY_CLEAN_OCR_WITH_AI = "clean_ocr_with_ai"
         private const val KEY_PLAYBACK_SPEED = "playback_speed"
@@ -38,7 +39,7 @@ class UserPreferencesRepository(context: Context) {
         const val DEFAULT_ELEVEN_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb" // George (Premade - Grátis e Pago)
         const val DEFAULT_MINIMAX_VOICE_ID = "Portuguese_CaptivatingStoryteller"
         const val DEFAULT_MINIMAX_MODEL = "speech-2.8-hd"
-        const val DEFAULT_KOKORO_SPEAKER_ID = 6 // Voz 1 (Padrão)
+        private const val DEFAULT_AUTOMATIC_SPEAKER_ID = 6
     }
 
     init {
@@ -48,11 +49,15 @@ class UserPreferencesRepository(context: Context) {
     }
 
     var kokoroSpeakerId: Int
-        get() {
-            val id = prefs.getInt(KEY_KOKORO_SPEAKER_ID, DEFAULT_KOKORO_SPEAKER_ID)
-            return if (id in listOf(6, 0, 4, 5, 7)) id else DEFAULT_KOKORO_SPEAKER_ID
-        }
-        set(value) = prefs.edit().putInt(KEY_KOKORO_SPEAKER_ID, value).apply()
+        get() = prefs.getInt(KEY_EXPLICIT_KOKORO_SPEAKER_ID, prefs.getInt(KEY_KOKORO_SPEAKER_ID, 0)).coerceAtLeast(0)
+        set(value) = prefs.edit().putInt(KEY_EXPLICIT_KOKORO_SPEAKER_ID, value.coerceAtLeast(0)).apply()
+
+    internal val automaticLocalSpeakerId: Int
+        get() = prefs.getInt(KEY_KOKORO_SPEAKER_ID, DEFAULT_AUTOMATIC_SPEAKER_ID).coerceAtLeast(0)
+
+    internal var kokoroModelId: String
+        get() = prefs.getString("kokoro_model_id", "").orEmpty()
+        set(value) { check(prefs.edit().putString("kokoro_model_id", value).commit()) { "Could not save the model selection." } }
 
     var geminiApiKey: String
         get() = credentials.read(KEY_GEMINI_API_KEY)

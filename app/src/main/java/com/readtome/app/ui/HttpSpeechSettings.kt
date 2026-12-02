@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.readtome.app.audio.HttpSpeechProvider
 import com.readtome.app.data.UserPreferencesRepository
 import com.readtome.app.data.VoiceEngineType
+import kotlin.math.roundToInt
 
 @Composable
 internal fun HttpSpeechSettings(
@@ -34,7 +36,6 @@ internal fun HttpSpeechSettings(
     var model by remember { mutableStateOf(preferences.openAiModel) }
     var voice by remember { mutableStateOf(preferences.openAiVoice) }
     var instructions by remember { mutableStateOf(preferences.openAiInstructions) }
-    var prefetch by remember { mutableStateOf(preferences.speechPrefetch.toString()) }
     var status by remember { mutableStateOf("") }
 
     Card(Modifier.fillMaxWidth()) {
@@ -45,25 +46,36 @@ internal fun HttpSpeechSettings(
             ProviderField("Voice ID", voice, { voice = it })
             ProviderField("API key", key, { key = it }, secret = true)
             ProviderField("Voice instructions (optional)", instructions, { instructions = it })
-            ProviderField("Upcoming audio buffers (0–3)", prefetch, { prefetch = it })
             Button(onClick = {
                 status = runCatching {
                     HttpSpeechProvider.speechUrl(base)
                     require(model.isNotBlank() && voice.isNotBlank()) { "Enter a model and voice." }
-                    val depth = prefetch.toIntOrNull()
-                    require(depth != null && depth in 0..3) { "Enter a buffer count from 0 to 3." }
                     preferences.openAiApiKey = key
                     check(preferences.openAiApiKey == key.trim()) { "Could not save the API key securely." }
                     preferences.openAiBaseUrl = base
                     preferences.openAiModel = model
                     preferences.openAiVoice = voice
                     preferences.openAiInstructions = instructions
-                    preferences.speechPrefetch = depth
                     select(VoiceEngineType.OPENAI_COMPATIBLE)
                     "Settings saved. OpenAI-compatible speech is selected."
                 }.getOrElse { it.message ?: "Could not save provider settings." }
             }) { Text(if (selected == VoiceEngineType.OPENAI_COMPATIBLE) "Save settings" else "Save and select") }
             if (status.isNotBlank()) Text(status)
+        }
+    }
+}
+
+@Composable
+internal fun PlaybackBufferSettings(preferences: UserPreferencesRepository) {
+    var depth by remember { mutableStateOf(preferences.speechPrefetch.toFloat()) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Upcoming audio buffers · ${depth.roundToInt()}")
+            Slider(value = depth,
+                onValueChange = { depth = it },
+                onValueChangeFinished = { preferences.speechPrefetch = depth.roundToInt() },
+                valueRange = 0f..3f,
+                steps = 2)
         }
     }
 }

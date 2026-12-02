@@ -1,9 +1,14 @@
 package com.readtome.app.audio
 
 import com.readtome.app.data.UserPreferencesRepository
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import org.json.JSONObject
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal data class HttpSpeechRequest(val url: URL, val headers: Map<String, String>, val body: JSONObject)
 
@@ -56,6 +61,64 @@ internal enum class HttpSpeechProvider(val label: String) {
             makeRequest
         }
     }
+
+    fun source(prefs: UserPreferencesRepository): SpeechSource {
+        val request = configure(prefs)
+        return SpeechSource("mp3", 400,
+            render = { text, file ->
+                val coroutine = currentCoroutineContext()
+                downloadAudio(request(text), file) { coroutine.ensureActive() }
+            },
+            describeFailure = { error ->
+                val status = (error as? SpeechHttpError)?.status
+                val reason = when (status) {
+                    401, 403 -> "Check the API key and account permissions."
+                    402, 429 -> "Check the provider quota or rate limit."
+                    in 300..399 -> "Use the final API URL. Redirects are disabled."
+                    null -> "Could not generate or play audio. Check the endpoint and voice settings."
+                    else -> "The speech endpoint returned HTTP $status."
+                }
+                "$label: $reason"
+            },
+            canFallback = { (it as? SpeechHttpError)?.status in listOf(401, 402, 429) }
+        )
+    }
+
+    private fun downloadAudio(request: HttpSpeechRequest, file: File, checkActive: () -> Unit) {
+        val connection = request.url.openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 25_000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Accept", "audio/mpeg")
+            request.headers.forEach(connection::setRequestProperty)
+            connection.outputStream.use { it.write(request.body.toString().encodeToByteArray()) }
+            val status = connection.responseCode
+            if (status !in 200..299) throw SpeechHttpError(status)
+            connection.inputStream.use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        checkActive()
+                        val count = input.read(buffer)
+                        if (count == -1) break
+                        total += count
+                        if (total > 16_000_000) throw IOException("Speech response exceeded the audio buffer limit.")
+                        output.write(buffer, 0, count)
+                    }
+                    if (total == 0) throw IOException("Empty speech response.")
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private class SpeechHttpError(val status: Int) : IOException()
 
     companion object {
         private val VOICE_ID = Regex("[a-zA-Z0-9_-]+")

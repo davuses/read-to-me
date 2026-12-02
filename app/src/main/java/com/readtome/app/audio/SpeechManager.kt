@@ -21,8 +21,8 @@ class SpeechManager(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val nativeEngine = AndroidNativeTtsEngine(context, preferences)
-    private val elevenLabsEngine = HttpTtsEngine(context, preferences, HttpSpeechProvider.ELEVEN_LABS)
-    private val openAiEngine = HttpTtsEngine(context, preferences, HttpSpeechProvider.OPENAI_COMPATIBLE)
+    private val elevenLabsEngine = BufferedTtsEngine(context, preferences) { HttpSpeechProvider.ELEVEN_LABS.source(preferences) }
+    private val openAiEngine = BufferedTtsEngine(context, preferences) { HttpSpeechProvider.OPENAI_COMPATIBLE.source(preferences) }
     val kokoroEngine = KokoroTtsEngine(context, preferences)
     val miniMaxEngine = MiniMaxTtsEngine(context, preferences)
 
@@ -55,7 +55,7 @@ class SpeechManager(
         kokoroEngine.onErrorFallback = if (automatic) { remaining, rate ->
             fallbackFrom(kokoroEngine, cloudFallback(), remaining, rate)
         } else null
-        elevenLabsEngine.onQuotaExceeded = if (automatic) { remaining, rate ->
+        elevenLabsEngine.onFallback = if (automatic) { remaining, rate ->
             fallbackFrom(elevenLabsEngine, miniMaxOrNative(), remaining, rate)
         } else null
         miniMaxEngine.onQuotaExceeded = if (automatic) { remaining, rate ->

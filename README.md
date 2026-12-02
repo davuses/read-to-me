@@ -15,6 +15,8 @@
 
 The app interface is in English. The Android voice defaults to US English and can be changed independently in **Voice & Audio**. Neural and cloud voice support depends on the selected engine and voice.
 
+[Build and set up the system-wide article reader](docs/ARTICLE_READER_SETUP.md)
+
 </div>
 
 ---

@@ -5,7 +5,6 @@ import android.media.MediaPlayer
 import com.readtome.app.data.UserPreferencesRepository
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
@@ -16,7 +15,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,12 +23,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-internal class HttpTtsEngine(
+internal class SpeechSource(
+    val extension: String,
+    val maxChunkLength: Int,
+    val render: suspend (String, File) -> Unit,
+    val describeFailure: (Exception) -> String,
+    val canFallback: (Exception) -> Boolean = { false },
+    val orderedRendering: Boolean = false
+)
+
+internal class BufferedTtsEngine(
     private val context: Context,
     private val preferences: UserPreferencesRepository,
-    private val provider: HttpSpeechProvider
+    private val configure: () -> SpeechSource
 ) : TtsEngine {
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val state = MutableStateFlow<PlaybackState>(PlaybackState.Idle)
     override val playbackState: StateFlow<PlaybackState> = state.asStateFlow()
@@ -48,9 +54,9 @@ internal class HttpTtsEngine(
     private var chunks: List<Chunk> = emptyList()
     private var sentenceCount = 0
     private var index = 0
-    private var request: ((String) -> HttpSpeechRequest)? = null
+    private var source: SpeechSource? = null
 
-    var onQuotaExceeded: ((String, Float) -> Unit)? = null
+    var onFallback: ((String, Float) -> Unit)? = null
 
     private val focus = AudioFocusController(context, onFocusLost = { transient ->
         if (!paused.value && job?.isActive == true) {
@@ -61,20 +67,22 @@ internal class HttpTtsEngine(
         if (pausedForFocus) resume()
     })
 
-    override fun speak(text: String, speed: Float) {
+    override fun speak(text: String, speed: Float) = speakWith(text, speed, configure)
+
+    fun speakWith(text: String, speed: Float, configureSpeech: () -> SpeechSource) {
         stop()
         currentSpeed = speed
         val configured = try {
-            provider.configure(preferences)
+            configureSpeech()
         } catch (error: IllegalArgumentException) {
             state.value = PlaybackState.Error(error.message ?: "Check the speech provider settings.")
             return
         }
-        val sentences = TextChunker.sentenceChunks(text, maxChunkLength = 400)
+        val sentences = TextChunker.sentenceChunks(text, maxChunkLength = configured.maxChunkLength)
         chunks = sentences.flatMapIndexed { sentence, pieces -> pieces.map { Chunk(it, sentence) } }
         sentenceCount = sentences.size
         if (chunks.isEmpty()) return
-        request = configured
+        source = configured
         startAt(0)
     }
 
@@ -88,7 +96,7 @@ internal class HttpTtsEngine(
     }
 
     private fun startAt(from: Int) {
-        val makeRequest = request ?: return
+        val synthesis = source ?: return
         val parts = chunks
         val lookahead = preferences.speechPrefetch
         val run = ++generation
@@ -105,9 +113,11 @@ internal class HttpTtsEngine(
                 supervisorScope {
                     val pending = mutableMapOf<Int, Deferred<File>>()
                     fun fetch(number: Int) = pending.getOrPut(number) {
+                        val predecessor = pending[number - 1].takeIf { synthesis.orderedRendering }
                         async(Dispatchers.IO) {
-                            val file = File(directory, "$number.mp3")
-                            downloadAudio(makeRequest(parts[number].text), file) { ensureActive() }
+                            predecessor?.join()
+                            val file = File(directory, "$number.${synthesis.extension}")
+                            synthesis.render(parts[number].text, file)
                             file
                         }
                     }
@@ -127,20 +137,12 @@ internal class HttpTtsEngine(
                 throw cancelled
             } catch (error: Exception) {
                 if (generation != run) return@launch
-                val status = (error as? SpeechHttpError)?.status
-                val fallback = onQuotaExceeded
-                if (status in listOf(401, 402, 429) && fallback != null) {
+                val fallback = onFallback
+                if (fallback != null && synthesis.canFallback(error)) {
                     focus.abandonFocus()
                     fallback(parts.drop(index).joinToString(" ") { it.text }, currentSpeed)
                 } else {
-                    val reason = when (status) {
-                        401, 403 -> "Check the API key and account permissions."
-                        402, 429 -> "Check the provider quota or rate limit."
-                        in 300..399 -> "Use the final API URL. Redirects are disabled."
-                        null -> "Could not generate or play audio. Check the endpoint and voice settings."
-                        else -> "The speech endpoint returned HTTP $status."
-                    }
-                    state.value = PlaybackState.Error("${provider.label}: $reason")
+                    state.value = PlaybackState.Error(synthesis.describeFailure(error))
                 }
             } finally {
                 directory.listFiles()?.forEach(File::delete)
@@ -165,15 +167,20 @@ internal class HttpTtsEngine(
         try {
             suspendCancellableCoroutine { waiting ->
                 current.setOnPreparedListener {
+                    if (!waiting.isActive) return@setOnPreparedListener
                     prepared = true
-                    if (!paused.value) {
-                        if (focus.requestFocus()) startPlayer(current)
-                        else {
-                            pausedForFocus = true
-                            paused.value = true
+                    try {
+                        if (!paused.value) {
+                            if (focus.requestFocus()) startPlayer(current)
+                            else {
+                                pausedForFocus = true
+                                paused.value = true
+                            }
                         }
+                        updateState()
+                    } catch (error: IllegalStateException) {
+                        waiting.resumeWithException(error)
                     }
-                    updateState()
                 }
                 current.setOnCompletionListener { if (waiting.isActive) waiting.resume(Unit) }
                 current.setOnErrorListener { _, _, _ ->
@@ -220,7 +227,7 @@ internal class HttpTtsEngine(
         paused.value = false
         pausedForFocus = false
         focus.abandonFocus()
-        request = null
+        source = null
         chunks = emptyList()
         sentenceCount = 0
         index = 0
@@ -240,39 +247,4 @@ internal class HttpTtsEngine(
         scope.cancel()
     }
 
-    private fun downloadAudio(request: HttpSpeechRequest, file: File, checkActive: () -> Unit) {
-        val connection = request.url.openConnection() as HttpURLConnection
-        try {
-            connection.instanceFollowRedirects = false
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 25_000
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("Accept", "audio/mpeg")
-            request.headers.forEach(connection::setRequestProperty)
-            connection.outputStream.use { it.write(request.body.toString().encodeToByteArray()) }
-            val status = connection.responseCode
-            if (status !in 200..299) throw SpeechHttpError(status)
-            connection.inputStream.use { input ->
-                file.outputStream().use { output ->
-                    val buffer = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        checkActive()
-                        val count = input.read(buffer)
-                        if (count == -1) break
-                        total += count
-                        if (total > 16_000_000) throw IOException("Speech response exceeded the audio buffer limit.")
-                        output.write(buffer, 0, count)
-                    }
-                    if (total == 0) throw IOException("Empty speech response.")
-                }
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private class SpeechHttpError(val status: Int) : IOException()
 }

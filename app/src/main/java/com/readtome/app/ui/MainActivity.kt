@@ -2246,56 +2246,7 @@ private fun VozAudioTabContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text("Neural Voices:", fontSize = 11.sp, color = SilverBright, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Nova Sequência das 5 Vozes Neurais
-                val voicesRow1 = listOf(
-                    ("Voice 1 (Default)") to 6,
-                    ("Voice 2 (Classic)") to 0,
-                    ("Voice 3 (Narrative)") to 4
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    voicesRow1.forEach { (label, id) ->
-                        val isSelected = kokoroSpeakerId == id
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) Color(0x33F97316) else SurfaceCardElevated)
-                                .border(1.dp, if (isSelected) OrangePrimary else BorderSubtle, RoundedCornerShape(8.dp))
-                            .clickable { onSelectKokoroSpeaker(id) }
-                            .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(label, fontSize = 10.sp, color = if (isSelected) OrangePrimary else SilverBright, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                val voicesRow2 = listOf(
-                    ("Voice 4 (Dynamic)") to 5,
-                    ("Voice 5 (Clear)") to 7
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    voicesRow2.forEach { (label, id) ->
-                        val isSelected = kokoroSpeakerId == id
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) Color(0x33F97316) else SurfaceCardElevated)
-                                .border(1.dp, if (isSelected) OrangePrimary else BorderSubtle, RoundedCornerShape(8.dp))
-                            .clickable { onSelectKokoroSpeaker(id) }
-                            .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(label, fontSize = 10.sp, color = if (isSelected) OrangePrimary else SilverBright, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                }
+                KokoroModelSettings(app, kokoroSpeakerId, onSelectKokoroSpeaker)
             }
         }
 
@@ -2378,6 +2329,7 @@ private fun VozAudioTabContent(
         }
 
         HttpSpeechSettings(app.preferences, selectedVoiceEngine, onSelectVoiceEngine)
+        PlaybackBufferSettings(app.preferences)
 
         // SUB-PAINEL 3: VOZ NATIVA ANDROID (ESTRITAMENTE BRASIL - SEM SOTAQUE LUSO)
         Card(
