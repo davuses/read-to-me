@@ -22,3 +22,11 @@ Kokoro uses the selected package's pronunciation lexicon. It spells unfamiliar L
 3. Tap **Read article aloud** for a Complete preview or **Read available text aloud** to accept a Partial preview. The player floats above the source app. Use pause/resume, the speed control, or close to stop. Kokoro, ElevenLabs and OpenAI-compatible playback also support previous and next sentence.
 
 Tested modes and known limitations are recorded in the project benchmark report. The OCR path currently covers Latin text on tested layouts and reports Partial. If text stays Partial on a public page, sharing its link to ReadToMe gives you the separate public URL preview route.
+
+### OnePlus compatibility
+
+| Source | Verified with the ordinary APK |
+|---|---|
+| Chrome | The floating preview’s explicit public Fetch recovered all 139 Wikinews reference paragraphs and verified the ending. Local Kokoro and all floating playback controls passed with Chrome in front. |
+| Firefox | The floating preview recovered the NASA reference ending and 100% of its body in order, with substantial surrounding text. It showed Partial and the opt-in action started local Kokoro over Firefox. The public link Share route achieved Complete on the NASA article in earlier testing. |
+| Feeder | The native Reader’s NASA feed item yielded all 14 reference paragraphs with the final paragraph. The capture showed Partial because the app could not verify viewport continuity. Opt-in local playback and close kept Feeder in front. |
