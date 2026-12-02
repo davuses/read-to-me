@@ -1,5 +1,7 @@
 # Android article reader setup
 
+The current OnePlus release targets Chrome and Firefox on Android.
+
 ## Build and install
 
 Use JDK 17 and Android SDK Platform 36. Clone `davuses/read-to-me` and check out `article-reader`. On Windows, run `gradlew.bat :app:assembleDebug` from the repository root. On macOS or Linux, use `./gradlew :app:assembleDebug`. Set `JAVA_HOME` and `ANDROID_HOME` to those installations if needed.
@@ -33,4 +35,3 @@ Tested modes and known limitations are recorded in the project benchmark report.
 |---|---|
 | Chrome | The floating preview’s explicit public Fetch recovered all 139 Wikinews reference paragraphs and verified the ending. Local Kokoro and all floating playback controls passed with Chrome in front. |
 | Firefox | The floating preview recovered all 14 NASA reference paragraphs exactly and in order, including the ending, in 1.7 seconds in the latest test. Surrounding text and unverified scroll boundaries remain limitations of the Partial capture. The opt-in local Kokoro action passed in a separate run. The public link Share route achieved Complete on the NASA article in earlier testing. |
-| Feeder | The native Reader’s NASA feed item yielded all 14 reference paragraphs with the final paragraph. The capture showed Partial because the app could not verify viewport continuity. Opt-in local playback and close kept Feeder in front. |
