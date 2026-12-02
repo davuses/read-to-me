@@ -66,6 +66,7 @@ class FloatingBubbleView(
     private var initialTouchY = 0f
     private var isDragging = false
     private var isMiniPlayerMode = false
+    private var layoutAnimation: ValueAnimator? = null
 
     // Componentes de UI
     private val bubbleContainer: FrameLayout
@@ -112,6 +113,7 @@ class FloatingBubbleView(
         // Botão Play/Pause (Círculo Laranja com ícone branco)
         playPauseBtn = ImageView(context).apply {
             setImageResource(android.R.drawable.ic_media_pause)
+            contentDescription = "Pause playback"
             setColorFilter(Color.WHITE)
             isClickable = true
             isFocusable = true
@@ -172,6 +174,7 @@ class FloatingBubbleView(
         // Botão de Velocidade (1.0x / 1.5x / 2.0x)
         speedBtn = TextView(context).apply {
             text = "1.0x"
+            contentDescription = "Playback speed, $text"
             setTextColor(Color.parseColor("#FF9800"))
             textSize = 12f
             gravity = Gravity.CENTER
@@ -191,6 +194,7 @@ class FloatingBubbleView(
                     else -> 1.0f
                 }
                 text = "${next}x"
+                contentDescription = "Playback speed, $text"
                 ttsEngine.setPlaybackSpeed(next)
             }
         }
@@ -202,6 +206,7 @@ class FloatingBubbleView(
         // Botão Fechar/Recolher (X): Para o áudio e volta ao ícone circular (sem remover da tela)
         closeBtn = ImageView(context).apply {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            contentDescription = "Close player"
             setColorFilter(Color.parseColor("#EF4444"))
             isClickable = true
             isFocusable = true
@@ -225,6 +230,8 @@ class FloatingBubbleView(
 
         bubbleContainer.addView(playerLayout, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(bubbleContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        contentDescription = "Open ReadToMe"
+        setOnClickListener { if (!isMiniPlayerMode) onBubbleClicked() }
     }
 
     /**
@@ -240,15 +247,19 @@ class FloatingBubbleView(
                 is PlaybackState.Playing -> {
                     setMiniPlayerVisible(true)
                     playPauseBtn.setImageResource(android.R.drawable.ic_media_pause)
+                    playPauseBtn.contentDescription = "Pause playback"
                     speedBtn.text = "${state.speed}x"
+                    speedBtn.contentDescription = "Playback speed, ${speedBtn.text}"
                 }
                 is PlaybackState.Paused -> {
                     setMiniPlayerVisible(true)
                     playPauseBtn.setImageResource(android.R.drawable.ic_media_play)
+                    playPauseBtn.contentDescription = "Resume playback"
                 }
                 is PlaybackState.Buffering -> {
                     setMiniPlayerVisible(true)
                     playPauseBtn.setImageResource(android.R.drawable.ic_popup_sync)
+                    playPauseBtn.contentDescription = "Pause buffering"
                 }
                 is PlaybackState.Idle,
                 is PlaybackState.Error -> {
@@ -262,33 +273,11 @@ class FloatingBubbleView(
         if (isMiniPlayerMode == showPlayer) return
         isMiniPlayerMode = showPlayer
 
-        val startW = layoutParams.width
-        val targetW = if (showPlayer) expandedWidth else compactSize
-
-        ValueAnimator.ofInt(startW, targetW).apply {
-            duration = 200
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { anim ->
-                if (isAttachedToWindow) {
-                    layoutParams.width = anim.animatedValue as Int
-                    try {
-                        windowManager.updateViewLayout(this@FloatingBubbleView, layoutParams)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Erro ao animar MiniPlayer", e)
-                    }
-                }
-            }
-            start()
-        }
-
-        if (showPlayer) {
-            idleIcon.visibility = View.GONE
-            playerLayout.visibility = View.VISIBLE
-        } else {
-            playerLayout.visibility = View.GONE
-            idleIcon.visibility = View.VISIBLE
-            animateSnapToEdge()
-        }
+        idleIcon.visibility = if (showPlayer) View.GONE else View.VISIBLE
+        playerLayout.visibility = if (showPlayer) View.VISIBLE else View.GONE
+        isClickable = !showPlayer
+        contentDescription = if (showPlayer) null else "Open ReadToMe"
+        animateToEdge(if (showPlayer) expandedWidth else compactSize)
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -306,6 +295,9 @@ class FloatingBubbleView(
                 val dx = abs(ev.rawX - initialTouchX)
                 val dy = abs(ev.rawY - initialTouchY)
                 if (dx > touchSlop || dy > touchSlop) {
+                    layoutAnimation?.cancel()
+                    initialX = layoutParams.x
+                    initialY = layoutParams.y
                     isDragging = true
                     return true
                 }
@@ -330,13 +322,16 @@ class FloatingBubbleView(
                 val dy = (event.rawY - initialTouchY).toInt()
 
                 if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                    layoutAnimation?.cancel()
+                    initialX = layoutParams.x
+                    initialY = layoutParams.y
                     isDragging = true
                 }
 
                 if (isDragging && isAttachedToWindow) {
                     val screenW = getRealScreenWidth()
                     val screenH = getRealScreenHeight()
-                    val newX = (initialX + dx).coerceIn(0, screenW - layoutParams.width)
+                    val newX = (initialX + dx).coerceIn(0, (screenW - layoutParams.width).coerceAtLeast(0))
                     val newY = (initialY + dy).coerceIn(dpToPx(40), screenH - layoutParams.height - dpToPx(40))
 
                     layoutParams.x = newX
@@ -355,12 +350,16 @@ class FloatingBubbleView(
 
                 if (!isDragging && dx < touchSlop && dy < touchSlop) {
                     if (!isMiniPlayerMode) {
-                        Log.i(TAG, "Toque confirmado no botão flutuante. Acionando overlay de leitura.")
-                        onBubbleClicked()
+                        performClick()
                     }
                 } else {
-                    animateSnapToEdge()
+                    animateToEdge(if (isMiniPlayerMode) expandedWidth else compactSize)
                 }
+                isDragging = false
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (isDragging) animateToEdge(if (isMiniPlayerMode) expandedWidth else compactSize)
                 isDragging = false
                 return true
             }
@@ -368,28 +367,35 @@ class FloatingBubbleView(
         return super.onTouchEvent(event)
     }
 
-    private fun animateSnapToEdge() {
+    override fun onDetachedFromWindow() {
+        layoutAnimation?.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    private fun animateToEdge(requestedWidth: Int) {
+        layoutAnimation?.cancel()
         if (!isAttachedToWindow) return
         val screenWidth = getRealScreenWidth()
-        val currentW = layoutParams.width
-        val margin = dpToPx(12)
-
-        val targetX = if (layoutParams.x + currentW / 2 < screenWidth / 2) {
-            margin
-        } else {
-            screenWidth - currentW - margin
-        }
-
-        ValueAnimator.ofInt(layoutParams.x, targetX).apply {
+        val startWidth = layoutParams.width
+        val startX = layoutParams.x
+        val targetWidth = requestedWidth.coerceAtMost(screenWidth)
+        val margin = dpToPx(12).coerceAtMost((screenWidth - targetWidth) / 2)
+        val dockedLeft = startX + startWidth / 2 < screenWidth / 2
+        val targetX = if (dockedLeft) margin else screenWidth - targetWidth - margin
+        layoutAnimation = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 220
             interpolator = DecelerateInterpolator()
             addUpdateListener { animation ->
                 if (isAttachedToWindow) {
-                    layoutParams.x = animation.animatedValue as Int
+                    val fraction = animation.animatedFraction
+                    val width = startWidth + ((targetWidth - startWidth) * fraction).toInt()
+                    val x = startX + ((targetX - startX) * fraction).toInt()
+                    layoutParams.width = width
+                    layoutParams.x = x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
                     try {
                         windowManager.updateViewLayout(this@FloatingBubbleView, layoutParams)
                     } catch (e: Exception) {
-                        Log.w(TAG, "Erro ao realizar snap na borda", e)
+                        Log.w(TAG, "Could not position the floating player.", e)
                     }
                 }
             }
