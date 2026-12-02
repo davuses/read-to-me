@@ -19,8 +19,35 @@
   const markedBody = article ? [...article.querySelectorAll("[itemprop=articleBody], .entry-content")].filter(
     (node) => !node.closest(excluded)
   ) : [];
-  const body = markedBody.length === 1 ? markedBody[0] : article ?? document.querySelector("main, [role=main]");
+  const archive = archivedWikinewsBody();
+  const body = archive?.body ?? (markedBody.length === 1 ? markedBody[0] : article ?? document.querySelector("main, [role=main]"));
   if (!body) return null;
+
+  function archivedWikinewsBody() {
+    if (url.hostname !== "en.wikinews.org" || !url.pathname.startsWith("/wiki/") ||
+        !document.body?.classList.contains("ns-0") ||
+        !document.querySelector('#catlinks a[href="/wiki/Category:Archived"]')) return null;
+    const matches = document.querySelectorAll("#mw-content-text > .mw-parser-output");
+    if (matches.length !== 1 || !matches[0].querySelector('.xambox a[href="/wiki/Wikinews:Archive_conventions"]')) return null;
+    const source = matches[0];
+    const body = source.cloneNode(true);
+    const notices = ".noprint, .metadata, table.infobox, .published, .hatnote, .mw-editsection, sup.reference";
+    for (const node of body.querySelectorAll(notices)) node.remove();
+    const headings = "#Sources, #External_links";
+    const references = [...body.children].find((node) =>
+      (node.matches(headings) || node.querySelector("h2#Sources, h2#External_links")) &&
+      node.nextElementSibling?.querySelector("li a[href]")
+    );
+    if (!references) return null;
+    const lateContent = "h2:not(#Sources, #External_links), h3, h4, h5, h6";
+    for (let node = references.nextElementSibling; node; node = node.nextElementSibling) {
+      if (node.matches(lateContent) || node.querySelector(lateContent) ||
+          [...(node.matches("p") ? [node] : []), ...node.querySelectorAll("p")].some((p) => normalize(p.textContent))) return null;
+    }
+    while (references.nextElementSibling) references.nextElementSibling.remove();
+    references.remove();
+    return { body, source };
+  }
 
   const blocks = [];
   let ending = false;
@@ -50,10 +77,13 @@
   }
 
   if (blocks.join(" ").length < 80) return null;
-  const stable = document.readyState === "complete" && !body.querySelector(pending)
-    && !document.querySelector("link[rel=next]") && !body.closest(pending);
-  const boundary = stable && article
-    ? ending ? "explicit-ending" : supportingSection ? "separate-support-section" : null
+  const source = archive?.source ?? body;
+  const stable = document.readyState === "complete" && !source.querySelector(pending)
+    && !document.querySelector("link[rel=next]") && !source.closest(pending);
+  const boundary = stable
+    ? archive ? "archived-wikinews-references" :
+      article && ending ? "explicit-ending" :
+      article && supportingSection ? "separate-support-section" : null
     : null;
   return {
     title: normalize(article?.querySelector("h1")?.textContent || document.querySelector("h1")?.textContent || document.title),
