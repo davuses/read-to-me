@@ -46,5 +46,16 @@ internal object ArticleText {
         return paragraph.takeIf { blocks(it).size == 1 }
     }
 
+    fun hasTreeContinuation(tree: List<String>, visible: List<String>): Boolean {
+        if (visible.isEmpty() || visible.size >= tree.size) return false
+        var next = 0
+        for ((index, block) in tree.withIndex()) {
+            if (block != visible[next]) continue
+            next++
+            if (next == visible.size) return index < tree.lastIndex
+        }
+        return false
+    }
+
     fun hasBody(blocks: List<String>): Boolean = blocks.sumOf { part -> part.count(Char::isLetter) } >= 28
 }

@@ -149,10 +149,14 @@ internal class ArticleCapture(
 
         val stitch = WindowStitch(first.visible)
         val tolerance = (10 * service.resources.displayMetrics.density).toInt()
+        // A scoped Firefox tree can expose text beyond the viewport without providing a verified start.
+        val watchStableTree = active.owner == FIREFOX && scope != null && !fromTop &&
+            ArticleText.hasTreeContinuation(first.tree, first.visible.map { it.text })
         var bestTree = first.tree.toList()
         var confirmedBlocks: List<String>? = null
         var gestures = false
         var stable = 0
+        var stableTree = 0
         var attempts = 0
         var reason = "The scroll limit was reached before a verified ending."
         while (attempts < 16) {
@@ -192,6 +196,13 @@ internal class ArticleCapture(
             }
             endMarkerSeen = endMarkerSeen || next.endMarkerSeen
             terminalEndExposed = terminalEndExposed || next.end
+            if (watchStableTree && next.tree == bestTree &&
+                ArticleText.hasTreeContinuation(next.tree, next.visible.map { it.text })) {
+                if (++stableTree == 3) {
+                    reason = "Scrolling exposed no text beyond the available article tree. The boundaries remain unverified."
+                    break
+                }
+            } else stableTree = 0
             val extendsTree = next.tree.size >= bestTree.size && next.tree.take(bestTree.size) == bestTree
             if (extendsTree) bestTree = next.tree.toList()
             if (next.end && extendsTree && fromTop && bestTree.firstOrNull() == first.tree.firstOrNull()) {

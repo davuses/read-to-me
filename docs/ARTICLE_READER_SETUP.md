@@ -28,5 +28,5 @@ Tested modes and known limitations are recorded in the project benchmark report.
 | Source | Verified with the ordinary APK |
 |---|---|
 | Chrome | The floating preview’s explicit public Fetch recovered all 139 Wikinews reference paragraphs and verified the ending. Local Kokoro and all floating playback controls passed with Chrome in front. |
-| Firefox | The floating preview recovered all 14 NASA reference paragraphs exactly and in order, including the ending. Surrounding text and unverified scroll boundaries remain limitations of the Partial capture. The opt-in local Kokoro action passed in a separate run. The public link Share route achieved Complete on the NASA article in earlier testing. |
+| Firefox | The floating preview recovered all 14 NASA reference paragraphs exactly and in order, including the ending, in 1.7 seconds in the latest test. Surrounding text and unverified scroll boundaries remain limitations of the Partial capture. The opt-in local Kokoro action passed in a separate run. The public link Share route achieved Complete on the NASA article in earlier testing. |
 | Feeder | The native Reader’s NASA feed item yielded all 14 reference paragraphs with the final paragraph. The capture showed Partial because the app could not verify viewport continuity. Opt-in local playback and close kept Feeder in front. |
