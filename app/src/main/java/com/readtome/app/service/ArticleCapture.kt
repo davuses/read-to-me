@@ -300,10 +300,15 @@ internal class ArticleCapture(
         return if (find(page)) article else null
     }
 
-    private fun role(node: AccessibilityNodeInfo): String? = (
-        node.extras.getCharSequence("AccessibilityNodeInfo.chromeRole")
-            ?: node.extras.getCharSequence("AccessibilityNodeInfo.roleDescription")
-        )?.toString()?.lowercase()
+    private fun role(node: AccessibilityNodeInfo): String? {
+        val extras = node.extras
+        val engineRole = if (node.packageName?.toString() == "org.mozilla.firefox") {
+            extras.getCharSequence("AccessibilityNodeInfo.geckoRole")
+        } else extras.getCharSequence("AccessibilityNodeInfo.chromeRole")
+        return (engineRole?.takeIf { it.isNotBlank() }
+            ?: extras.getCharSequence("AccessibilityNodeInfo.roleDescription"))
+            ?.toString()?.trim()?.lowercase()
+    }
 
     private fun webView(node: AccessibilityNodeInfo, active: Target): AccessibilityNodeInfo? {
         if (node.packageName?.toString() != active.owner) return null
